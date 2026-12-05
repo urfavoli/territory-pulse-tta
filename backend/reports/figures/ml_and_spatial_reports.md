@@ -1,48 +1,56 @@
-# Rapports ML & Économétrie Spatiale — TerritoryPulse TTA (149 Communes)
+# Rapports ML, Validation Spatiale & Économétrie — TerritoryPulse TTA (149 Communes)
 
-## 1. Validation Croisée K-Fold (RandomForestRegressor Stratifié)
+**Reproductibilité :** `RANDOM_SEED = 42` | **Forêt :** 200 arbres | **LISA :** 999 permutations Monte-Carlo + BH FDR
 
-| Strate | Échantillons (n) | Folds | R² (OOF) | RMSE | MAE |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Urbain** | 20 | 5 | **0.8281** | 5.809 | 3.531 |
-| **Rural** | 129 | 5 | **0.9711** | 2.163 | 1.512 |
-| **Global Régional** | 149 | 5 | **0.9635** | 2.929 | 1.783 |
+## 1. Double Validation Croisée : KFold Standard vs GroupKFold Spatial (`code_prov`)
 
-## 2. Feature Importances Stratifiées (Urbain vs Rural)
+| Strate | n | KFold R² | KFold RMSE | KFold MAE | GroupKFold Spatial (folds) | Spatial R² | Spatial RMSE | Spatial MAE |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Urbain** | 20 | 0.8251 | 5.86 | 3.673 | 7 prov. | **0.7086** | 7.564 | 5.559 |
+| **Rural** | 129 | 0.9656 | 2.358 | 1.62 | 8 prov. | **0.817** | 5.441 | 4.397 |
+| **Global TTA** | 149 | 0.9599 | 3.07 | 1.896 | 8 prov. | **0.8583** | 5.772 | 4.553 |
 
-| Feature | Importance Urbain | Importance Rural | Écart (Urbain - Rural) |
-| :--- | :---: | :---: | :---: |
-| `luminosite_nocturne` | 0.5753 | 0.1783 | +0.3970 |
-| `densite_poi` | 0.0378 | 0.0618 | -0.0240 |
-| `offres_emploi_freq` | 0.1725 | 0.0281 | +0.1444 |
-| `indice_mobilite` | 0.1487 | 0.0247 | +0.1240 |
-| `temps_acces_ville_min` | 0.0657 | 0.7071 | -0.6414 |
+## 2. Permutation Feature Importance (Urbain vs Rural)
 
-## 3. Divergence Temps Réel vs HCP (Top 5 Boom & Top 5 Décrochage)
-
-### Top 5 Boom Non Détecté (+Δ)
-| Code | Commune | Province | Strate | HCP | Temps Réel | Divergence (Δ) |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| `15710519` | Commune de Oulad Ali Mansour | Tétouan | rural | 18.6 | 40.5 | **+21.90** |
-| `15710111` | Commune de Tétouan | Tétouan | urbain | 56.9 | 75.4 | **+18.50** |
-| `15710305` | Commune de Bghaghza | Tétouan | rural | 25.7 | 43.5 | **+17.80** |
-| `10510727` | Commune de Zarkt | Al Hoceima | rural | 20.0 | 37.5 | **+17.50** |
-| `10510305` | Commune de Bni Gmil Maksouline | Al Hoceima | rural | 15.8 | 33.1 | **+17.30** |
-
-### Top 5 Alerte Décrochage (-Δ)
-| Code | Commune | Province | Strate | HCP | Temps Réel | Divergence (Δ) |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| `14051317` | Commune de Teroual | Ouezzane | rural | 43.3 | 20.0 | **-23.30** |
-| `14051309` | Commune d'Ounnana | Ouezzane | rural | 41.9 | 19.1 | **-22.80** |
-| `10511303` | Commune d'Ait Youssef Ou Ali | Al Hoceima | rural | 51.0 | 28.7 | **-22.30** |
-| `14051313` | Commune de Sidi Bousber | Ouezzane | rural | 40.1 | 19.0 | **-21.10** |
-| `14051303` | Commune de Lamjaara | Ouezzane | rural | 40.0 | 19.1 | **-20.90** |
-
-## 4. Répartition des Clusters Spatiaux de Moran (LISA)
-
-| Cluster Moran | Effectif (communes) | Activité Moy. | Score HCP Moy. | Moran I Moy. |
+| Variable | Perm. Urbain (ΔR² ± σ) | Perm. Rural (ΔR² ± σ) | MDI Urbain | MDI Rural |
 | :--- | :---: | :---: | :---: | :---: |
-| **Low-Low (Coldspot)** | 75 | 26.471 | 30.328 | 0.669 |
-| **High-High (Hotspot)** | 65 | 52.594 | 48.698 | 1.14 |
-| **Low-High (Commune Pont)** | 7 | 36.157 | 28.829 | -0.037 |
-| **High-Low** | 2 | 46.4 | 54.15 | -0.311 |
+| `luminosite_nocturne` | 0.7573 ± 0.1622 | 0.1744 ± 0.0262 | 0.5987 | 0.1821 |
+| `densite_poi` | 0.0024 ± 0.0009 | 0.0850 ± 0.0072 | 0.0095 | 0.0596 |
+| `offres_emploi_freq` | 0.1153 ± 0.0356 | 0.0157 ± 0.0014 | 0.2083 | 0.0270 |
+| `indice_mobilite` | 0.0735 ± 0.0190 | 0.0219 ± 0.0026 | 0.1296 | 0.0223 |
+| `temps_acces_ville_min` | 0.0256 ± 0.0066 | 0.8645 ± 0.1050 | 0.0539 | 0.7089 |
+
+## 3. Étude d'Ablation (Modèle Complet vs Sans OSM vs Sans VIIRS)
+
+| Scénario | Features | Global KFold R² | Global KFold RMSE | Spatial GroupKFold R² | Spatial GroupKFold RMSE |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Modèle complet (5 signaux)** | 5 | 0.9599 | 3.07 | **0.8583** | 5.772 |
+| **Sans OSM (sans densite_poi)** | 4 | 0.951 | 3.393 | **0.8707** | 5.512 |
+| **Sans VIIRS (sans luminosite_nocturne)** | 4 | 0.942 | 3.693 | **0.8457** | 6.021 |
+
+## 4. Top 10 Communes Prioritaires pour l'Investissement Public (`indice_levier_investissement`)
+
+| Rang | Code | Commune | Province | Strate | Levier (/100) | Divergence (Δ) | Entropie H' | Cluster LISA |
+| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| 1 | `15110505` | Commune de Sebt Azzinate | Tanger-Assilah | rural | **96.0** | -18.30 | 0.78 | Non significatif |
+| 2 | `14051317` | Commune de Teroual | Ouezzane | rural | **82.0** | -23.20 | 1.10 | Low-Low (Coldspot) |
+| 3 | `14051309` | Commune d'Ounnana | Ouezzane | rural | **80.7** | -22.80 | 1.10 | Low-Low (Coldspot) |
+| 4 | `10511303` | Commune d'Ait Youssef Ou Ali | Al Hoceima | rural | **75.9** | -22.30 | 1.17 | Low-Low (Coldspot) |
+| 5 | `14051313` | Commune de Sidi Bousber | Ouezzane | rural | **75.4** | -21.00 | 1.09 | Low-Low (Coldspot) |
+| 6 | `14050707` | Commune de Mzefroune | Ouezzane | rural | **75.0** | -20.60 | 1.07 | Low-Low (Coldspot) |
+| 7 | `14051303` | Commune de Lamjaara | Ouezzane | rural | **74.3** | -20.90 | 1.11 | Low-Low (Coldspot) |
+| 8 | `14050715` | Commune de Sidi Redouane | Ouezzane | rural | **72.6** | -20.30 | 1.10 | Low-Low (Coldspot) |
+| 9 | `10511115` | Commune d'Izemmouren | Al Hoceima | rural | **71.1** | -20.50 | 1.15 | Non significatif |
+| 10 | `15730103` | Commune de Martil | M'diq-Fnideq | urbain | **70.1** | -15.30 | 1.17 | High-High (Hotspot) |
+
+## 5. Répartition LISA (Moran Local, k=6, 999 permutations, p < 0.05)
+
+- **Communes significatives après correction FDR (Benjamini-Hochberg, q < 0.05) :** 57 / 149
+- **Outliers structurels IsolationForest (contamination=10%) :** 15 / 149
+
+| Cluster LISA | Effectif | Activité Moy. | Attractivité HCP Moy. | Moran I Moy. | p-value Moy. |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Non significatif** | 72 | 39.0792 | 34.6944 | 0.1867 | 0.1865 |
+| **Low-Low (Coldspot)** | 48 | 24.3458 | 32.4854 | 0.8954 | 0.0159 |
+| **High-High (Hotspot)** | 28 | 61.7036 | 58.5 | 2.3926 | 0.0066 |
+| **High-Low (Pôle Isolé)** | 1 | 40.5 | 55.0 | -0.1059 | 0.007 |

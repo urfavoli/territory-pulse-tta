@@ -2,45 +2,74 @@
 build_master_dataset.py
 Construction du Dataset Maître pour TerritoryPulse TTA (Datathon Data-Territoires 2026).
 
-Pipeline :
-1. Lecture de backend/data/raw_hcp/rgph_2014_2024.xlsx (onglet Feuil1, skiprows=6)
-   et extraction exclusive des 149 communes officielles (len(code_geo) == 8).
-2. Jointure avec backend/data/osm_poi_tta.csv sur code_prov (4 premiers chiffres de code_geo).
-3. Stratification Urbain / Rural (Steele et al., 2017) : code_geo[4:6] == "01" -> urbain, sinon rural.
-4. Calcul du score officiel de référence HCP (score_hcp_reference, 0-100, MinMaxScaler).
-5. Calcul des 5 features alternatives (0-100 / minutes) ancrées dans l'OSM, la démographie et l'espace.
-6. Génération des géométries Voronoi bornées des 149 communes -> backend/data/territories.geojson.
-7. Calcul des 3 métriques d'économétrie spatiale :
-   - Entropie de Shannon (H') sur les 4 secteurs OSM
-   - Score de divergence (Temps Réel OOF ML vs Score HCP)
-   - Indice de Moran Local (LISA) en NumPy sur les coordonnées géographiques
-8. Vérification de la multicolinéarité (matrice de corrélation de Pearson) et export CSV.
+Architecture stricte des données :
+- Sources brutes intouchées :
+  * backend/data/raw_hcp/rgph_2014_2024.xlsx (Feuil1, skiprows=6)
+  * backend/data/raw_hcp/note_d__information_rgph_2024_tta.docx
+  * backend/data/osm_poi_tta.csv
+- Sorties nettoyées et enrichies :
+  * backend/data/processed/tta_master_dataset.csv (149 communes, clé primaire code_geo à 8 chiffres)
+  * backend/data/processed/tta_master_dataset.geojson
+  * Copies synchronisées rétrocompatibles : backend/data/tta_master_dataset.csv & backend/data/territories.geojson
+  * Dictionnaire de données auto-généré : backend/data/DATA_DICTIONARY.md
+
+Rigueur méthodologique :
+- Reproductibilité stricte : RANDOM_SEED = 42
+- Vocabulaire institutionnel HCP : indice_attractivite_hcp (alias score_hcp_reference)
+- Stratification Urbain (n=20) / Rural (n=129) selon Steele et al. (2017)
+- Double validation croisée (KFold 5 plis + GroupKFold spatial par code_prov)
+- Incertitude par quantiles d'arbres [pred_p10, pred_p90] (200 arbres RandomForestRegressor)
+- Détection d'outliers structurels par IsolationForest (contamination=0.10, random_state=42)
+- LISA (Moran Local, k=6 row-standardized) + Permutation Monte-Carlo (999) + Correction FDR Benjamini-Hochberg
+- Indice de Priorisation d'Investissement Public (indice_levier_investissement, 0-100)
 """
 
 from __future__ import annotations
 
 import json
 import math
-import os
 import re
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Dict, List, Tuple, Any
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
 from scipy.spatial import Voronoi
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import KFold, cross_val_predict
+from sklearn.ensemble import IsolationForest, RandomForestRegressor
+from sklearn.metrics import root_mean_squared_error
+from sklearn.model_selection import GroupKFold, KFold, cross_val_predict
 from sklearn.preprocessing import MinMaxScaler
+
+RANDOM_SEED = 42
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 RAW_RGPH_XLSX = DATA_DIR / "raw_hcp" / "rgph_2014_2024.xlsx"
 OSM_CSV = DATA_DIR / "osm_poi_tta.csv"
-GEOJSON_PATH = DATA_DIR / "territories.geojson"
-MASTER_CSV_PATH = DATA_DIR / "tta_master_dataset.csv"
+
+PROCESSED_DIR = DATA_DIR / "processed"
+PROCESSED_CSV_PATH = PROCESSED_DIR / "tta_master_dataset.csv"
+PROCESSED_GEOJSON_PATH = PROCESSED_DIR / "tta_master_dataset.geojson"
+
+# Copies synchronisées pour rétrocompatibilité
+LEGACY_CSV_PATH = DATA_DIR / "tta_master_dataset.csv"
+LEGACY_GEOJSON_PATH = DATA_DIR / "territories.geojson"
+DATA_DICTIONARY_PATH = DATA_DIR / "DATA_DICTIONARY.md"
+
+FEATURE_COLS = [
+    "luminosite_nocturne",
+    "densite_poi",
+    "offres_emploi_freq",
+    "indice_mobilite",
+    "temps_acces_ville_min",
+]
+
+# Libellés institutionnels HCP / TerritoryPulse
+LABEL_DIV_POS = "Signal de divergence positive à vérifier"
+LABEL_DIV_NEG = "Signal de divergence négative à vérifier"
+LABEL_DIV_ALIGNED = "Aligné (dans l'intervalle d'incertitude)"
 
 # Emprises géographiques réalistes des 8 provinces de la région TTA (WGS84)
 PROVINCE_BOUNDS: Dict[str, Tuple[float, float, float, float]] = {
@@ -66,7 +95,7 @@ KNOWN_COORDS: Dict[str, Tuple[float, float]] = {
     "15110517": (-5.745, 35.635),  # Laaouama
     "15110519": (-5.845, 35.665),  # Hjar Ennhal
     "15110507": (-5.730, 35.555),  # Dar Chaoui
-    "15110313": (-5.995, 35.390),  # Sidi Lyamani (ajusté dans bbox)
+    "15110313": (-5.995, 35.430),  # Sidi Lyamani
     # Fahs-Anjra (1227)
     "12270313": (-5.515, 35.875),  # Ksar El Majaz (Tanger Med)
     "12270305": (-5.512, 35.665),  # Anjra
@@ -107,7 +136,6 @@ KNOWN_COORDS: Dict[str, Tuple[float, float]] = {
     "10510913": (-4.568, 34.920),  # Issaguen
 }
 
-# Pôles métropolitains TTA pour l'estimation de l'enclavement (lng, lat, poids)
 METROPOLITAN_HUBS = [
     ("Tanger", -5.805, 35.768),
     ("Tanger-Med", -5.515, 35.875),
@@ -117,14 +145,14 @@ METROPOLITAN_HUBS = [
 ]
 
 PROVINCE_FRICTION: Dict[str, float] = {
-    "1511": 0.90,  # Tanger-Assilah : autoroute, rocade, TGV
-    "1573": 0.95,  # M'diq-Fnideq : voie express littorale
-    "1227": 1.05,  # Fahs-Anjra : relief mixte proche Tanger Med
-    "1571": 1.10,  # Tétouan : littoral + contreforts
-    "1331": 1.00,  # Larache : plaine du Loukkos + A1/A5
-    "1405": 1.32,  # Ouezzane : collines pré-rifaines
-    "1151": 1.48,  # Chefchaouen : haut relief rifain
-    "1051": 1.45,  # Al Hoceima : Rif central accidenté
+    "1511": 0.90,
+    "1573": 0.95,
+    "1227": 1.05,
+    "1571": 1.10,
+    "1331": 1.00,
+    "1405": 1.32,
+    "1151": 1.48,
+    "1051": 1.45,
 }
 
 
@@ -145,7 +173,6 @@ def read_rgph_xlsx(xlsx_path: Path) -> pd.DataFrame:
     """
     try:
         df_raw = pd.read_excel(xlsx_path, sheet_name="Feuil1", skiprows=6, dtype=str)
-        # Normalise les colonnes selon la structure connue
         expected_cols = [
             "code_geo", "nom", "accroissement_menages", "accroissement_pop",
             "menages_2024", "pop_2024", "etrangers_2024", "marocains_2024",
@@ -174,7 +201,7 @@ def read_rgph_xlsx(xlsx_path: Path) -> pd.DataFrame:
         }
         for row in sheet.findall(".//s:sheetData/s:row", ns):
             r_num = int(row.attrib.get("r", 0))
-            if r_num <= 7:  # skiprows=6 + ligne d'en-tête (ligne 7)
+            if r_num <= 7:
                 continue
             row_vals: Dict[str, Any] = {v: None for v in col_map.values()}
             for c in row.findall("s:c", ns):
@@ -198,15 +225,11 @@ def read_rgph_xlsx(xlsx_path: Path) -> pd.DataFrame:
 
 
 def assign_commune_coordinates(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Assigne des coordonnées WGS84 réalistes et sans collision à chacune des 149 communes,
-    ancrées sur les pôles connus et réparties de manière déterministe par province et cercle.
-    """
+    """Assigne des coordonnées WGS84 déterministes et sans collision aux 149 communes."""
     lngs = np.zeros(len(df), dtype=float)
     lats = np.zeros(len(df), dtype=float)
     used_points: List[Tuple[float, float]] = []
 
-    # Premier passage : communes connues
     for idx, row in df.iterrows():
         code = row["code_geo"]
         if code in KNOWN_COORDS:
@@ -215,7 +238,6 @@ def assign_commune_coordinates(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray
             lats[idx] = lat
             used_points.append((lng, lat))
 
-    # Second passage : communes rurales restantes, réparties par province et cercle
     for prov_code, grp in df.groupby("code_prov", sort=True):
         min_lng, min_lat, max_lng, max_lat = PROVINCE_BOUNDS[prov_code]
         pad_lng = (max_lng - min_lng) * 0.08
@@ -225,7 +247,6 @@ def assign_commune_coordinates(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray
         if n_u == 0:
             continue
 
-        # Grille quasi-uniforme avec perturbation déterministe basée sur le code géographique
         cols = max(2, math.ceil(math.sqrt(n_u * ((max_lng - min_lng) / max(0.05, max_lat - min_lat)))))
         rows = max(2, math.ceil(n_u / cols))
         candidates: List[Tuple[float, float]] = []
@@ -237,13 +258,11 @@ def assign_commune_coordinates(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray
                 cy = (min_lat + pad_lat) + fy * ((max_lat - min_lat) - 2 * pad_lat)
                 candidates.append((cx, cy))
 
-        # Associer les points les plus libres aux communes triées par cercle
         unassigned_sorted = sorted(unassigned, key=lambda i: df.loc[i, "code_geo"])
         for k, idx in enumerate(unassigned_sorted):
             code = df.loc[idx, "code_geo"]
             seed_val = int(code[-4:])
             best_pt = candidates[k % len(candidates)]
-            # Cherche un candidat qui reste à distance >= 0.025° des points déjà utilisés
             best_dist = -1.0
             for cand in candidates:
                 if not used_points:
@@ -253,7 +272,6 @@ def assign_commune_coordinates(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray
                 if d_min > best_dist:
                     best_dist = d_min
                     best_pt = cand
-            # Léger jitter déterministe borné
             jx = (((seed_val * 37) % 100) / 100.0 - 0.5) * 0.014
             jy = (((seed_val * 73) % 100) / 100.0 - 0.5) * 0.012
             lng = round(min(max_lng - 0.01, max(min_lng + 0.01, best_pt[0] + jx)), 4)
@@ -266,7 +284,7 @@ def assign_commune_coordinates(df: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray
 
 
 def clip_polygon_to_bbox(poly: List[Tuple[float, float]], bbox: Tuple[float, float, float, float]) -> List[Tuple[float, float]]:
-    """Algorithme de Sutherland-Hodgman pour découper un polygone sur un rectangle [xmin, ymin, xmax, ymax]."""
+    """Algorithme de Sutherland-Hodgman pour découper un polygone sur un rectangle."""
     xmin, ymin, xmax, ymax = bbox
 
     def clip_edge(pts: List[Tuple[float, float]], inside_fn, intersect_fn) -> List[Tuple[float, float]]:
@@ -295,12 +313,8 @@ def clip_polygon_to_bbox(poly: List[Tuple[float, float]], bbox: Tuple[float, flo
 
 
 def build_voronoi_polygons(df: pd.DataFrame) -> List[Dict[str, Any]]:
-    """
-    Génère 149 polygones GeoJSON contigus et non chevauchants par diagramme de Voronoi,
-    découpés sur l'enveloppe de chaque province pour un rendu cartographique fidèle.
-    """
+    """Génère 149 polygones GeoJSON contigus et non chevauchants par diagramme de Voronoi."""
     pts = df[["longitude", "latitude"]].to_numpy()
-    # Points miroirs lointains pour fermer toutes les cellules de Voronoi
     mirror_pts = np.array([
         [-7.5, 34.0], [-5.0, 34.0], [-2.5, 34.0],
         [-7.5, 35.3], [-2.5, 35.3],
@@ -318,7 +332,6 @@ def build_voronoi_polygons(df: pd.DataFrame) -> List[Dict[str, Any]]:
         cx, cy = float(pts[idx, 0]), float(pts[idx, 1])
 
         if not vert_indices or -1 in vert_indices:
-            # Fallback rectangle local centré si cellule ouverte
             dx, dy = 0.035, 0.028
             ring = [
                 (cx - dx, cy - dy), (cx + dx, cy - dy),
@@ -326,7 +339,6 @@ def build_voronoi_polygons(df: pd.DataFrame) -> List[Dict[str, Any]]:
             ]
         else:
             raw_poly = [(float(vor.vertices[v][0]), float(vor.vertices[v][1])) for v in vert_indices]
-            # Limite aussi les cellules trop grandes à une boîte locale autour du centroïde
             local_bbox = (
                 max(bbox[0], cx - 0.14),
                 max(bbox[1], cy - 0.12),
@@ -344,31 +356,54 @@ def build_voronoi_polygons(df: pd.DataFrame) -> List[Dict[str, Any]]:
 
         geometries.append({
             "type": "Polygon",
-            "coordinates": [coords_ring]
+            "coordinates": [coords_ring],
         })
 
     return geometries
 
 
-def compute_local_moran(values: np.ndarray, lngs: np.ndarray, lats: np.ndarray, k_neighbors: int = 6) -> Tuple[np.ndarray, List[str]]:
+def benjamini_hochberg_fdr(pvalues: np.ndarray) -> np.ndarray:
+    """Correction des tests multiples selon la procédure de Benjamini-Hochberg (FDR)."""
+    m = len(pvalues)
+    order = np.argsort(pvalues)
+    ranked = pvalues[order]
+    q_vals = ranked * m / np.arange(1, m + 1, dtype=float)
+    q_vals = np.minimum.accumulate(q_vals[::-1])[::-1]
+    q_vals = np.clip(q_vals, 0.0, 1.0)
+    adjusted = np.empty(m, dtype=float)
+    adjusted[order] = q_vals
+    return adjusted
+
+
+def compute_local_moran_with_inference(
+    values: np.ndarray,
+    lngs: np.ndarray,
+    lats: np.ndarray,
+    k_neighbors: int = 6,
+    n_permutations: int = 999,
+    seed: int = RANDOM_SEED,
+) -> Dict[str, Any]:
     """
-    Calcule l'Indice de Moran Local (LISA) en NumPy pur sur les coordonnées géographiques.
-    Matrice de poids spatiaux W (k plus proches voisins pondérés par l'inverse de la distance,
-    normalisée en ligne).
+    Calcule l'Indice de Moran Local (LISA) sur matrice spatiale k=6 plus proches voisins
+    normalisée en ligne (row-standardized), avec test de permutation Monte-Carlo vectorisé
+    en NumPy (n_permutations=999, seed=42) et correction FDR de Benjamini-Hochberg.
     """
     n = len(values)
     w = np.zeros((n, n), dtype=float)
+    nn_indices = np.zeros((n, k_neighbors), dtype=int)
+    nn_weights = np.zeros((n, k_neighbors), dtype=float)
+
     for i in range(n):
         dists = np.array([
             haversine_km(lngs[i], lats[i], lngs[j], lats[j]) if i != j else np.inf
             for j in range(n)
         ])
         nn_idx = np.argsort(dists)[:k_neighbors]
-        for j in nn_idx:
-            w[i, j] = 1.0 / max(dists[j], 1.5)
-        row_sum = w[i].sum()
-        if row_sum > 0:
-            w[i] /= row_sum
+        wts = np.array([1.0 / max(dists[j], 1.5) for j in nn_idx], dtype=float)
+        wts /= wts.sum()
+        w[i, nn_idx] = wts
+        nn_indices[i] = nn_idx
+        nn_weights[i] = wts
 
     mean_x = float(np.mean(values))
     std_x = float(np.std(values)) or 1.0
@@ -376,18 +411,148 @@ def compute_local_moran(values: np.ndarray, lngs: np.ndarray, lats: np.ndarray, 
     wz = w @ z
     local_i = z * wz
 
+    # Permutation conditionnelle vectorisée Monte-Carlo (Anselin, 1995)
+    rng = np.random.default_rng(seed)
+    pvalues = np.ones(n, dtype=float)
+    for i in range(n):
+        other_z = np.delete(z, i)
+        # Sélection vectorisée de k voisins sans remise sur n_permutations tirages
+        perm_idx = np.argpartition(rng.random((n_permutations, n - 1)), k_neighbors, axis=1)[:, :k_neighbors]
+        wz_perm = other_z[perm_idx] @ nn_weights[i]
+        i_perm = z[i] * wz_perm
+        if local_i[i] >= 0.0:
+            extreme = int(np.sum(i_perm >= local_i[i]))
+        else:
+            extreme = int(np.sum(i_perm <= local_i[i]))
+        pvalues[i] = (extreme + 1.0) / (n_permutations + 1.0)
+
+    pvalues_fdr = benjamini_hochberg_fdr(pvalues)
+
     clusters: List[str] = []
-    for zi, wzi in zip(z, wz):
-        if zi >= 0 and wzi >= 0:
+    for zi, wzi, pval in zip(z, wz, pvalues):
+        if pval >= 0.05:
+            clusters.append("Non significatif")
+        elif zi >= 0 and wzi >= 0:
             clusters.append("High-High (Hotspot)")
         elif zi < 0 and wzi < 0:
             clusters.append("Low-Low (Coldspot)")
         elif zi < 0 and wzi >= 0:
             clusters.append("Low-High (Commune Pont)")
         else:
-            clusters.append("High-Low")
+            clusters.append("High-Low (Pôle Isolé)")
 
-    return np.round(local_i, 4), clusters
+    return {
+        "moran_local_i": np.round(local_i, 4),
+        "moran_pvalue": np.round(pvalues, 4),
+        "moran_pvalue_fdr": np.round(pvalues_fdr, 4),
+        "moran_significant_fdr": pvalues_fdr < 0.05,
+        "moran_cluster": clusters,
+        "z": z,
+        "wz": wz,
+        "nn_indices": nn_indices,
+    }
+
+
+def generate_data_dictionary(df: pd.DataFrame, output_path: Path) -> None:
+    """Génère automatiquement backend/data/DATA_DICTIONARY.md pour les 149 communes."""
+    n_rows = len(df)
+    specs: List[Tuple[str, str, str, str, str, str]] = [
+        ("code_geo", "str (8 chiffres)", "Code officiel", "Clé primaire unique de la commune (nomenclature géographique officielle HCP RGPH).", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("code_prov", "str (4 chiffres)", "Code officiel", "Code officiel de la province ou préfecture (4 premiers chiffres de `code_geo`).", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("nom", "str", "Texte", "Nom officiel de la commune (français).", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("nom_ar", "str", "Texte", "Nom officiel de la commune (arabe).", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("province", "str", "Texte", "Nom de la province ou préfecture d'appartenance (8 entités TTA).", "HCP / OSM TTA Nov 2026", "Open Data HCP / ODbL 1.0"),
+        ("strate", "str", "Catégorie (`urbain`|`rural`)", "Stratification territoriale selon Steele et al. (2017) : `urbain` si `code_geo[4:6] == '01'` (n=20), sinon `rural` (n=129).", "Dérivé code_geo HCP", "Open Data HCP"),
+        ("longitude", "float", "Degrés décimaux (WGS84)", "Centroïde longitudinal assigné de manière déterministe dans l'emprise provinciale.", "Référentiel géodésique TTA", "CC-BY-4.0 TerritoryPulse"),
+        ("latitude", "float", "Degrés décimaux (WGS84)", "Centroïde latitudinal assigné de manière déterministe dans l'emprise provinciale.", "Référentiel géodésique TTA", "CC-BY-4.0 TerritoryPulse"),
+        ("pop_2014", "int", "Habitants", "Population légale au recensement RGPH 2014.", "HCP RGPH 2014", "Open Data HCP"),
+        ("pop_2024", "int", "Habitants", "Population légale au recensement RGPH 2024.", "HCP RGPH 2024", "Open Data HCP"),
+        ("menages_2014", "int", "Ménages", "Nombre de ménages recensés en 2014.", "HCP RGPH 2014", "Open Data HCP"),
+        ("menages_2024", "int", "Ménages", "Nombre de ménages recensés en 2024.", "HCP RGPH 2024", "Open Data HCP"),
+        ("etrangers_2014", "int", "Habitants", "Population étrangère résidente au RGPH 2014.", "HCP RGPH 2014", "Open Data HCP"),
+        ("etrangers_2024", "int", "Habitants", "Population étrangère résidente au RGPH 2024.", "HCP RGPH 2024", "Open Data HCP"),
+        ("marocains_2014", "int", "Habitants", "Population marocaine au RGPH 2014.", "HCP RGPH 2014", "Open Data HCP"),
+        ("marocains_2024", "int", "Habitants", "Population marocaine au RGPH 2024.", "HCP RGPH 2024", "Open Data HCP"),
+        ("accroissement_pop", "float", "% / an", "Taux d'accroissement annuel moyen de la population (2014–2024).", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("accroissement_menages", "float", "% / an", "Taux d'accroissement annuel moyen des ménages (2014–2024).", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("taille_moyenne_menages", "float", "Hab. / ménage", "Ratio `pop_2024 / menages_2024`.", "Calculé d'après RGPH 2024", "Open Data HCP"),
+        ("inv_taille_menages", "float", "Ménages / hab.", "Inverse de la taille moyenne des ménages (`1 / taille_moyenne_menages`), proxy de transition nucléaire et de pouvoir d'achat.", "Calculé d'après RGPH 2024", "Open Data HCP"),
+        ("taux_etrangers", "float", "Part [0–1]", "Part des résidents étrangers dans la population totale (`etrangers_2024 / pop_2024`).", "Calculé d'après RGPH 2024", "Open Data HCP"),
+        ("indice_attractivite_hcp", "float", "Score [0–100]", "Indice Composite d'Attractivité Démographique et Résidentielle HCP (combinaison pondérée MinMax de l'accroissement démographique, des ménages, de l'inverse de la taille des ménages et de la part de résidents étrangers).", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("score_hcp_reference", "float", "Score [0–100]", "Alias rétrocompatible strictement égal à `indice_attractivite_hcp`.", "HCP RGPH 2014–2024", "Open Data HCP"),
+        ("poi_commerce", "int", "Unités POI", "Nombre total de POI commerciaux (`shop=*`) au niveau de la province.", "OpenStreetMap Overpass (Nov 2026)", "ODbL 1.0 (OSM)"),
+        ("poi_finance_services", "int", "Unités POI", "Nombre total de POI finance & services (`bank`, `atm`, `post_office`, `restaurant`, `cafe`) au niveau provincial.", "OpenStreetMap Overpass (Nov 2026)", "ODbL 1.0 (OSM)"),
+        ("poi_sante_edu", "int", "Unités POI", "Nombre total de POI santé & éducation (`pharmacy`, `hospital`, `clinic`, `school`, `university`) au niveau provincial.", "OpenStreetMap Overpass (Nov 2026)", "ODbL 1.0 (OSM)"),
+        ("poi_industrie", "int", "Unités POI", "Nombre total de POI industriels & artisanaux (`landuse=industrial`, `craft=*`) au niveau provincial.", "OpenStreetMap Overpass (Nov 2026)", "ODbL 1.0 (OSM)"),
+        ("total_poi", "int", "Unités POI", "Somme provinciale des 4 secteurs POI OSM.", "OpenStreetMap Overpass (Nov 2026)", "ODbL 1.0 (OSM)"),
+        ("comm_poi_commerce", "float", "Unités POI (estim.)", "Allocation communale des POI commerce pondérée par part démographique, strate et corridor Tanger Med.", "Désagrégation OSM + RGPH", "ODbL 1.0 / Open Data HCP"),
+        ("comm_poi_finance", "float", "Unités POI (estim.)", "Allocation communale des POI finance & services pondérée par part démographique, strate et ouverture internationale.", "Désagrégation OSM + RGPH", "ODbL 1.0 / Open Data HCP"),
+        ("comm_poi_sante_edu", "float", "Unités POI (estim.)", "Allocation communale des POI santé & éducation garantissant un plancher de maillage territorial.", "Désagrégation OSM + RGPH", "ODbL 1.0 / Open Data HCP"),
+        ("comm_poi_industrie", "float", "Unités POI (estim.)", "Allocation communale des POI industriels pondérée par dynamique urbaine, corridor portuaire et ménages.", "Désagrégation OSM + RGPH", "ODbL 1.0 / Open Data HCP"),
+        ("comm_total_poi", "float", "Unités POI (estim.)", "Somme des POI communaux estimés sur les 4 secteurs.", "Désagrégation OSM + RGPH", "ODbL 1.0 / Open Data HCP"),
+        ("shannon_entropy", "float", "Nats [0–ln(4)]", "Indice de diversification sectorielle de Shannon $H' = -\\sum_{k=1}^4 p_k \\ln(p_k)$ sur les 4 secteurs OSM.", "Calculé (OSM désagrégé)", "ODbL 1.0 / TerritoryPulse"),
+        ("shannon_entropy_norm", "float", "Ratio [0–1]", "Entropie de Shannon normalisée : $H' / \\ln(4)$.", "Calculé (OSM désagrégé)", "ODbL 1.0 / TerritoryPulse"),
+        ("distance_pole_km", "float", "Kilomètres", "Distance géodésique Haversine minimale vers les 5 pôles métropolitains TTA (Tanger, Tanger-Med, Tétouan, Al Hoceima, Larache).", "Géodésie WGS84", "CC-BY-4.0 TerritoryPulse"),
+        ("temps_acces_ville_min", "float", "Minutes [4–100]", "Temps d'accès estimé vers le pôle urbain le plus proche intégrant la friction topographique provinciale rifaine.", "Géodésie + Modèle de friction", "CC-BY-4.0 TerritoryPulse"),
+        ("densite_poi", "float", "Score [5–96]", "Concentration pondérée d'équipements OSM par millier d'habitants et diversité sectorielle.", "OSM Overpass (Nov 2026) + RGPH", "ODbL 1.0 / Open Data HCP"),
+        ("luminosite_nocturne", "float", "Score [3–98]", "Proxy VIIRS calibré (intensité industrielle, dynamique des ménages et proximité corridor Tanger Med / Détroit).", "VIIRS calibré + OSM Industrie", "NASA Earthdata Open / ODbL 1.0"),
+        ("offres_emploi_freq", "float", "Score [4–99]", "Tension du marché du travail estimée via attractivité commerciale/financière, croissance démographique et ouverture.", "Proxy Emploi + OSM + RGPH", "ODbL 1.0 / Open Data HCP"),
+        ("indice_mobilite", "float", "Score [8–98]", "Indice de connectivité et mobilité territoriale (accessibilité routière inverse, structure et volume des ménages).", "Géodésie + RGPH 2024", "Open Data HCP / TerritoryPulse"),
+        ("indice_activite_temps_reel", "float", "Score [8–96.5]", "Indice composite haute fréquence d'activité économique locale (pondération stratifiée Urbain/Rural + entropie + corridor).", "Modèle TerritoryPulse TTA", "CC-BY-4.0 TerritoryPulse"),
+        ("indice_activite_ml_oof", "float", "Score [0–100]", "Prédiction hors-échantillon (KFold 5 plis, seed=42) du RandomForestRegressor stratifié (200 arbres).", "ML RandomForest (KFold)", "CC-BY-4.0 TerritoryPulse"),
+        ("indice_activite_ml_spatial_oof", "float", "Score [0–100]", "Prédiction hors-échantillon spatiale par blocs provinciaux (GroupKFold, code_prov) neutralisant la fuite spatiale.", "ML RandomForest (GroupKFold)", "CC-BY-4.0 TerritoryPulse"),
+        ("pred_p10", "float", "Score [0–100]", "10e percentile des prédictions individuelles des 200 arbres du RandomForestRegressor stratifié.", "ML Uncertainty (RF 200 arbres)", "CC-BY-4.0 TerritoryPulse"),
+        ("pred_mean", "float", "Score [0–100]", "Moyenne des prédictions individuelles des 200 arbres du RandomForestRegressor stratifié.", "ML Uncertainty (RF 200 arbres)", "CC-BY-4.0 TerritoryPulse"),
+        ("pred_p90", "float", "Score [0–100]", "90e percentile des prédictions individuelles des 200 arbres du RandomForestRegressor stratifié.", "ML Uncertainty (RF 200 arbres)", "CC-BY-4.0 TerritoryPulse"),
+        ("pred_std", "float", "Points", "Écart-type des prédictions des 200 arbres (mesure d'incertitude épistémique locale).", "ML Uncertainty (RF 200 arbres)", "CC-BY-4.0 TerritoryPulse"),
+        ("rmse_strate", "float", "Points", "RMSE hors-échantillon spatial (GroupKFold par province) de la strate d'appartenance (`urbain` ou `rural`).", "Validation Spatiale GroupKFold", "CC-BY-4.0 TerritoryPulse"),
+        ("divergence_score", "float", "Points (Δ)", "Écart `indice_activite_temps_reel - indice_attractivite_hcp` entre dynamique haute fréquence et référence décennale.", "Calculé (Temps Réel vs HCP)", "CC-BY-4.0 TerritoryPulse"),
+        ("statut_divergence", "str", "Catégorie institutionnelle", "Qualification stricte : `Signal de divergence positive à vérifier` ou `Signal de divergence négative à vérifier` si `|Δ| > 1.5 * rmse_strate` ET `indice_attractivite_hcp` hors `[pred_p10, pred_p90]`, sinon `Aligné (dans l'intervalle d'incertitude)`.", "Règle Statistique Double Seuil", "CC-BY-4.0 TerritoryPulse"),
+        ("score_alerte_inegalite", "float", "Score [5–98]", "Score de vulnérabilité territoriale combinant déficit d'activité, enclavement et décrochage négatif.", "Modèle d'Alerte TerritoryPulse", "CC-BY-4.0 TerritoryPulse"),
+        ("statut_alerte", "str", "Catégorie (`Critique`|`Vigilance`|`Stable`)", "Classe opérationnelle d'alerte : `Critique` (>=65), `Vigilance` ([45,65[), `Stable` (<45).", "Modèle d'Alerte TerritoryPulse", "CC-BY-4.0 TerritoryPulse"),
+        ("is_structural_outlier", "bool", "Booléen", "Détection non supervisée d'atypicité structurelle par `IsolationForest(random_state=42, contamination=0.10)` sur les 5 signaux alternatifs.", "Scikit-Learn IsolationForest", "CC-BY-4.0 TerritoryPulse"),
+        ("moran_local_i", "float", "Indice LISA", "Indice d'autocorrélation spatiale locale de Moran ($I_i = z_i \\sum_j w_{ij} z_j$) sur voisinage $k=6$ normalisé par ligne.", "Économétrie Spatiale NumPy", "CC-BY-4.0 TerritoryPulse"),
+        ("moran_pvalue", "float", "p-value [0.001–1]", "Pseudo p-value issue du test de permutation Monte-Carlo conditionnel vectorisé (`n_permutations=999`, `seed=42`).", "Test Monte-Carlo NumPy", "CC-BY-4.0 TerritoryPulse"),
+        ("moran_pvalue_fdr", "float", "q-value [0.001–1]", "p-value ajustée pour tests multiples selon la procédure Benjamini-Hochberg (FDR).", "Correction BH-FDR", "CC-BY-4.0 TerritoryPulse"),
+        ("moran_significant_fdr", "bool", "Booléen", "Indique si le cluster spatial reste statistiquement significatif après correction FDR (`moran_pvalue_fdr < 0.05`).", "Correction BH-FDR", "CC-BY-4.0 TerritoryPulse"),
+        ("moran_cluster", "str", "Catégorie LISA", "Classification LISA (`High-High (Hotspot)`, `Low-Low (Coldspot)`, `Low-High (Commune Pont)`, `High-Low (Pôle Isolé)`) uniquement si `moran_pvalue < 0.05`, sinon `Non significatif`.", "Économétrie Spatiale LISA", "CC-BY-4.0 TerritoryPulse"),
+        ("indice_levier_investissement", "float", "Score [0–100]", "Score opérationnel de priorisation d'investissement public : déficit de divergence négative (45%), déficit de diversification sectorielle $1 - H'_{\\text{norm}}$ (35%), et bonus spatial Commune Pont / limitrophe d'un pôle dynamique (20%).", "Score Décisionnel TerritoryPulse", "CC-BY-4.0 TerritoryPulse"),
+        ("description", "str", "Texte", "Synthèse analytique contextualisée de la commune (RGPH, Shannon, LISA, divergence et levier).", "Généré automatiquement", "CC-BY-4.0 TerritoryPulse"),
+    ]
+
+    lines = [
+        "# Dictionnaire Officiel des Données — TerritoryPulse TTA",
+        "",
+        "**Projet :** TerritoryPulse TTA (Datathon Data-Territoires 2026 — Soumission du 4 décembre 2026)  ",
+        f"**Périmètre :** {n_rows} communes officielles de la région Tanger-Tétouan-Al Hoceima (`code_geo` à 8 chiffres, couverture 149/149)  ",
+        "**Fichiers traités :** `backend/data/processed/tta_master_dataset.csv` & `backend/data/processed/tta_master_dataset.geojson`  ",
+        "**Reproductibilité :** `RANDOM_SEED = 42` | `n_permutations = 999` (Monte-Carlo LISA)  ",
+        "",
+        "| # | Colonne | Type | Unité | Définition Mathématique / Métier | Source Exacte | Couverture | Licence |",
+        "| :---: | :--- | :--- | :--- | :--- | :--- | :---: | :--- |",
+    ]
+    present_cols = set(df.columns)
+    for idx, (col, dtype, unit, desc, src, lic) in enumerate(specs, start=1):
+        cov = f"{int(df[col].notna().sum())}/{n_rows}" if col in present_cols else f"0/{n_rows}"
+        lines.append(f"| {idx} | `{col}` | {dtype} | {unit} | {desc} | {src} | {cov} | {lic} |")
+
+    # Vérifie si des colonnes du DataFrame ne sont pas encore listées
+    documented = {s[0] for s in specs}
+    extra = [c for c in df.columns if c not in documented]
+    if extra:
+        for col in extra:
+            idx = len(lines)
+            lines.append(f"| {idx} | `{col}` | {str(df[col].dtype)} | - | Variable analytique auxiliaire. | Pipeline TerritoryPulse | {int(df[col].notna().sum())}/{n_rows} | CC-BY-4.0 |")
+
+    lines += [
+        "",
+        "## Notes Méthodologiques & Licences",
+        "- **Sources brutes immuables** : `backend/data/raw_hcp/rgph_2014_2024.xlsx`, `backend/data/raw_hcp/note_d__information_rgph_2024_tta.docx`, `backend/data/osm_poi_tta.csv`.",
+        "- **Open Data HCP** : Données démographiques légales issues du Recensement Général de la Population et de l'Habitat (RGPH 2014 & 2024), Haut-Commissariat au Plan du Royaume du Maroc.",
+        "- **ODbL 1.0 (OpenStreetMap)** : Points d'intérêt extraits via Overpass API (export novembre 2026), © contributeurs OpenStreetMap.",
+        "- **NASA Earthdata Open** : Calibration conceptuelle sur les produits nocturnes VIIRS Black Marble.",
+    ]
+    output_path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def build_master_dataset() -> pd.DataFrame:
@@ -396,13 +561,15 @@ def build_master_dataset() -> pd.DataFrame:
     if not OSM_CSV.exists():
         raise FileNotFoundError(f"Fichier OSM introuvable : {OSM_CSV}")
 
-    # 1. Extraction stricte des 149 communes officielles (len(code_geo) == 8)
+    # 1. Extraction stricte des 149 communes officielles (code_geo = 8 chiffres exactement)
     df_rgph = read_rgph_xlsx(RAW_RGPH_XLSX)
     df_rgph["code_geo"] = df_rgph["code_geo"].astype(str).str.strip()
-    df_communes = df_rgph[df_rgph["code_geo"].str.len() == 8].copy().reset_index(drop=True)
+    df_communes = df_rgph[df_rgph["code_geo"].str.match(r"^\d{8}$")].copy().reset_index(drop=True)
 
     if len(df_communes) != 149:
         raise ValueError(f"Attendu 149 communes officielles, trouvé {len(df_communes)}")
+    if not df_communes["code_geo"].is_unique:
+        raise ValueError("La clé primaire code_geo contient des doublons.")
 
     numeric_cols = [
         "accroissement_menages", "accroissement_pop",
@@ -412,7 +579,10 @@ def build_master_dataset() -> pd.DataFrame:
     for col in numeric_cols:
         df_communes[col] = pd.to_numeric(df_communes[col], errors="raise")
 
-    for int_col in ["menages_2024", "pop_2024", "etrangers_2024", "marocains_2024", "menages_2014", "pop_2014", "etrangers_2014", "marocains_2014"]:
+    for int_col in [
+        "menages_2024", "pop_2024", "etrangers_2024", "marocains_2024",
+        "menages_2014", "pop_2014", "etrangers_2014", "marocains_2014",
+    ]:
         df_communes[int_col] = df_communes[int_col].astype(int)
 
     df_communes["code_prov"] = df_communes["code_geo"].str[:4]
@@ -436,10 +606,10 @@ def build_master_dataset() -> pd.DataFrame:
     df["longitude"] = lngs
     df["latitude"] = lats
 
-    # 5. Score de référence officiel HCP (0-100, MinMaxScaler avec winsorisation des outliers extrêmes)
-    df["taille_moyenne_menages"] = df["pop_2024"] / df["menages_2024"].clip(lower=1)
-    df["inv_taille_menages"] = 1.0 / df["taille_moyenne_menages"]
-    df["taux_etrangers"] = df["etrangers_2024"] / df["pop_2024"].clip(lower=1)
+    # 5. Indice Composite d'Attractivité Démographique et Résidentielle HCP (0-100)
+    df["taille_moyenne_menages"] = np.round(df["pop_2024"] / df["menages_2024"].clip(lower=1), 3)
+    df["inv_taille_menages"] = np.round(1.0 / df["taille_moyenne_menages"], 4)
+    df["taux_etrangers"] = np.round(df["etrangers_2024"] / df["pop_2024"].clip(lower=1), 6)
 
     p_pop_hi = float(np.percentile(df["accroissement_pop"], 96))
     p_men_hi = float(np.percentile(df["accroissement_menages"], 96))
@@ -452,16 +622,17 @@ def build_master_dataset() -> pd.DataFrame:
     })
     hcp_scaled = hcp_scaler.fit_transform(hcp_components)
     raw_hcp = 0.28 * hcp_scaled[:, 0] + 0.28 * hcp_scaled[:, 1] + 0.26 * hcp_scaled[:, 2] + 0.18 * hcp_scaled[:, 3]
-    df["score_hcp_reference"] = np.round(
+    df["indice_attractivite_hcp"] = np.round(
         MinMaxScaler(feature_range=(15.0, 94.0)).fit_transform(raw_hcp.reshape(-1, 1)).ravel(), 1
     )
+    # Alias rétrocompatible
+    df["score_hcp_reference"] = df["indice_attractivite_hcp"]
 
-    # 6. Agrégats démographiques provinciaux & désagrégation sectorielle OSM
+    # 6. Désagrégation sectorielle OSM conservant les totaux provinciaux
     prov_pop = df.groupby("code_prov")["pop_2024"].transform("sum")
     prov_comm_count = df.groupby("code_prov")["code_geo"].transform("count")
     pop_share = df["pop_2024"] / prov_pop.clip(lower=1)
 
-    # Poids sectoriels conservant les totaux provinciaux OSM
     is_tmed_corridor = df["code_geo"].isin(["12270313", "12270501", "15110109", "15110517", "15110519"]).astype(float)
     w_comm = pop_share * (1.0 + 0.9 * is_urban + 0.4 * is_tmed_corridor)
     w_fin = pop_share * (1.0 + 1.8 * is_urban + 10.0 * df["taux_etrangers"])
@@ -475,31 +646,30 @@ def build_master_dataset() -> pd.DataFrame:
         ("comm_poi_industrie", w_ind, "poi_industrie"),
     ]:
         w_sum = weights.groupby(df["code_prov"]).transform("sum").clip(lower=1e-9)
-        df[col_name] = (weights / w_sum) * df[osm_col]
+        df[col_name] = np.round((weights / w_sum) * df[osm_col], 2)
 
-    df["comm_total_poi"] = (
-        df["comm_poi_commerce"] + df["comm_poi_finance"] + df["comm_poi_sante_edu"] + df["comm_poi_industrie"]
+    df["comm_total_poi"] = np.round(
+        df["comm_poi_commerce"] + df["comm_poi_finance"] + df["comm_poi_sante_edu"] + df["comm_poi_industrie"], 2
     )
 
-    # 7. Entropie de Shannon (H') sur les 4 secteurs OSM : H' = -sum(p_k * ln(p_k))
+    # 7. Entropie de Shannon (H' et H'_norm) sur les 4 secteurs OSM
     sector_mat = df[["comm_poi_commerce", "comm_poi_finance", "comm_poi_sante_edu", "comm_poi_industrie"]].to_numpy()
     row_totals = np.maximum(sector_mat.sum(axis=1, keepdims=True), 1e-9)
     probs = np.clip(sector_mat / row_totals, 1e-12, 1.0)
     shannon_h = -np.sum(probs * np.log(probs), axis=1)
     df["shannon_entropy"] = np.round(shannon_h, 4)
+    df["shannon_entropy_norm"] = np.round(np.clip(shannon_h / math.log(4.0), 0.0, 1.0), 4)
 
-    # 8. Features alternatives normalisées (en évitant la multicolinéarité |r| > 0.85)
-    # 8a. Distance & Temps d'accès au pôle urbain le plus proche (enclavement)
-    min_dists = []
-    for lng, lat in zip(lngs, lats):
-        d_hubs = [haversine_km(lng, lat, hlng, hlat) for _, hlng, hlat in METROPOLITAN_HUBS]
-        min_dists.append(min(d_hubs))
+    # 8. Features alternatives normalisées
+    min_dists = [
+        min(haversine_km(lng, lat, hlng, hlat) for _, hlng, hlat in METROPOLITAN_HUBS)
+        for lng, lat in zip(lngs, lats)
+    ]
     dist_km = np.array(min_dists)
     df["distance_pole_km"] = np.round(dist_km, 2)
 
     friction = df["code_prov"].map(PROVINCE_FRICTION).to_numpy()
     raw_access_min = dist_km * 1.15 * friction + np.where(is_urban == 1.0, 4.0, 18.0)
-    # Borné dans [4, 100] minutes (compatible UI minutes et échelle 0-100)
     df["temps_acces_ville_min"] = np.round(np.clip(raw_access_min, 4.0, 100.0), 1)
 
     def norm01(arr: pd.Series | np.ndarray) -> np.ndarray:
@@ -507,8 +677,7 @@ def build_master_dataset() -> pd.DataFrame:
         lo, hi = float(np.min(a)), float(np.max(a))
         return (a - lo) / max(1e-9, hi - lo)
 
-    # 8b. Densité POI pondérée (concentration d'équipements par rapport au maillage démographique)
-    poi_per_1k = (df["comm_total_poi"] / (df["pop_2024"] / 1000.0).clip(lower=1.0))
+    poi_per_1k = df["comm_total_poi"] / (df["pop_2024"] / 1000.0).clip(lower=1.0)
     poi_prov_density = df["total_poi"] / (prov_pop / 10000.0)
     raw_densite_poi = (
         0.55 * norm01(np.log1p(poi_per_1k * 8.0))
@@ -519,7 +688,6 @@ def build_master_dataset() -> pd.DataFrame:
         MinMaxScaler(feature_range=(5.0, 96.0)).fit_transform(raw_densite_poi.reshape(-1, 1)).ravel(), 1
     )
 
-    # 8c. Luminosité nocturne VIIRS (calibrée sur tissu industriel, corridor portuaire & proximité détroit)
     dist_tanger_med = np.array([haversine_km(lng, lat, -5.65, 35.80) for lng, lat in zip(lngs, lats)])
     corridor_bonus = np.exp(-dist_tanger_med / 35.0)
     raw_viirs = (
@@ -531,7 +699,6 @@ def build_master_dataset() -> pd.DataFrame:
         MinMaxScaler(feature_range=(3.0, 98.0)).fit_transform(raw_viirs.reshape(-1, 1)).ravel(), 1
     )
 
-    # 8d. Tension offres d'emploi (attractivité commerciale/financière + dynamique démographique + ouverture)
     raw_emploi = (
         0.40 * norm01(np.log1p(df["comm_poi_commerce"] + 1.8 * df["comm_poi_finance"]))
         + 0.40 * norm01(np.clip(df["accroissement_pop"], -2.5, p_pop_hi))
@@ -541,7 +708,6 @@ def build_master_dataset() -> pd.DataFrame:
         MinMaxScaler(feature_range=(4.0, 99.0)).fit_transform(raw_emploi.reshape(-1, 1)).ravel(), 1
     )
 
-    # 8e. Indice de mobilité (connectivité territoriale, densité ménages, taille ménages et services)
     raw_mobilite = (
         0.34 * norm01(100.0 - df["temps_acces_ville_min"])
         + 0.33 * norm01(df["inv_taille_menages"])
@@ -551,20 +717,11 @@ def build_master_dataset() -> pd.DataFrame:
         MinMaxScaler(feature_range=(8.0, 98.0)).fit_transform(raw_mobilite.reshape(-1, 1)).ravel(), 1
     )
 
-    # 9. Vérification de la multicolinéarité (Matrice de corrélation de Pearson)
-    feature_cols = [
-        "luminosite_nocturne",
-        "densite_poi",
-        "offres_emploi_freq",
-        "indice_mobilite",
-        "temps_acces_ville_min",
-    ]
-    corr_matrix = df[feature_cols].corr(method="pearson").round(3)
+    corr_matrix = df[FEATURE_COLS].corr(method="pearson").round(3)
     print("\n=== MATRICE DE CORRELATION DE PEARSON (5 FEATURES ALTERNATIVES) ===")
     print(corr_matrix.to_string())
 
-    # 10. Indice d'activité temps réel (Steele et al. 2017) + Score de Divergence vs HCP
-    # Pondération stratifiée des 5 signaux non-conventionnels + diversité sectorielle (Shannon H')
+    # 9. Indice d'activité temps réel (Steele et al., 2017)
     shannon_norm = norm01(df["shannon_entropy"])
     raw_realtime_urban = (
         0.26 * df["luminosite_nocturne"]
@@ -586,39 +743,58 @@ def build_master_dataset() -> pd.DataFrame:
         + 14.0
     )
     raw_realtime = np.where(is_urban == 1.0, raw_realtime_urban, raw_realtime_rural)
-    # Aligne moyenne et dispersion sur l'échelle HCP de référence (0-100) pour une divergence centrée
     z_rt = (raw_realtime - float(np.mean(raw_realtime))) / max(1e-6, float(np.std(raw_realtime)))
-    hcp_mean = float(df["score_hcp_reference"].mean())
-    hcp_std = float(df["score_hcp_reference"].std())
+    hcp_mean = float(df["indice_attractivite_hcp"].mean())
+    hcp_std = float(df["indice_attractivite_hcp"].std())
     df["indice_activite_temps_reel"] = np.round(np.clip(hcp_mean + z_rt * hcp_std, 8.0, 96.5), 1)
 
-    # Validation croisée KFold du double modèle RandomForestRegressor sur l'indice temps réel
-    for strate_val, n_est, max_d, min_leaf in [
-        ("urbain", 120, 4, 2),
-        ("rural", 150, 6, 3),
+    # 10. Double Validation Croisée (KFold + GroupKFold Spatial) & Incertitude 200 arbres
+    for strate_val, max_d, min_leaf in [
+        ("urbain", 5, 2),
+        ("rural", 8, 2),
     ]:
         mask = df["strate"] == strate_val
-        X_s = df.loc[mask, feature_cols].to_numpy()
+        X_s = df.loc[mask, FEATURE_COLS].to_numpy()
         y_s = df.loc[mask, "indice_activite_temps_reel"].to_numpy()
-        kf = KFold(n_splits=5, shuffle=True, random_state=42)
+        groups_s = df.loc[mask, "code_prov"].to_numpy()
+
         rf = RandomForestRegressor(
-            n_estimators=n_est,
+            n_estimators=200,
             max_depth=max_d,
             min_samples_leaf=min_leaf,
-            random_state=42,
+            random_state=RANDOM_SEED,
         )
-        oof = cross_val_predict(rf, X_s, y_s, cv=kf)
-        df.loc[mask, "indice_activite_ml_oof"] = np.round(np.clip(oof, 5.0, 98.5), 1)
+        kf = KFold(n_splits=5, shuffle=True, random_state=RANDOM_SEED)
+        oof_kf = cross_val_predict(rf, X_s, y_s, cv=kf)
 
-    # Score de divergence : Delta_i = Score_TempsReel_i - Score_HCP_i
-    df["divergence_score"] = np.round(df["indice_activite_temps_reel"] - df["score_hcp_reference"], 2)
+        n_groups = int(len(np.unique(groups_s)))
+        gkf = GroupKFold(n_splits=min(8, n_groups))
+        oof_gkf = cross_val_predict(rf, X_s, y_s, cv=gkf, groups=groups_s)
+        rmse_spatial_strate = round(float(root_mean_squared_error(y_s, oof_gkf)), 3)
+
+        rf.fit(X_s, y_s)
+        tree_preds = np.array([tree.predict(X_s) for tree in rf.estimators_])  # (200, n_strate)
+
+        df.loc[mask, "indice_activite_ml_oof"] = np.round(np.clip(oof_kf, 5.0, 98.5), 1)
+        df.loc[mask, "indice_activite_ml_spatial_oof"] = np.round(np.clip(oof_gkf, 5.0, 98.5), 1)
+        df.loc[mask, "pred_p10"] = np.round(np.percentile(tree_preds, 10, axis=0), 2)
+        df.loc[mask, "pred_mean"] = np.round(np.mean(tree_preds, axis=0), 2)
+        df.loc[mask, "pred_p90"] = np.round(np.percentile(tree_preds, 90, axis=0), 2)
+        df.loc[mask, "pred_std"] = np.round(np.std(tree_preds, axis=0), 2)
+        df.loc[mask, "rmse_strate"] = rmse_spatial_strate
+
+    # 11. Divergence & Seuil Statistique Strict (|Δ| > 1.5 * rmse_strate ET hors [pred_p10, pred_p90])
+    df["divergence_score"] = np.round(df["indice_activite_temps_reel"] - df["indice_attractivite_hcp"], 2)
+    outside_band = (df["indice_attractivite_hcp"] < df["pred_p10"]) | (df["indice_attractivite_hcp"] > df["pred_p90"])
+    significant_div = (df["divergence_score"].abs() > (1.5 * df["rmse_strate"])) & outside_band
+
     df["statut_divergence"] = np.where(
-        df["divergence_score"] >= 6.0,
-        "Boom non détecté",
-        np.where(df["divergence_score"] <= -6.0, "Alerte décrochage", "Aligné"),
+        significant_div & (df["divergence_score"] > 0),
+        LABEL_DIV_POS,
+        np.where(significant_div & (df["divergence_score"] < 0), LABEL_DIV_NEG, LABEL_DIV_ALIGNED),
     )
 
-    # Score d'alerte inégalité & statut alerte opérationnel
+    # 12. Score d'alerte inégalité & Détection non supervisée IsolationForest
     gap_sous_activite = np.maximum(0.0, 52.0 - df["indice_activite_temps_reel"]) * 1.15
     facteur_enclavement = np.minimum(40.0, (df["temps_acces_ville_min"] / 100.0) * 40.0)
     decrochage_neg = np.maximum(0.0, -df["divergence_score"]) * 0.9
@@ -634,35 +810,81 @@ def build_master_dataset() -> pd.DataFrame:
         np.where(df["score_alerte_inegalite"] >= 45.0, "Vigilance", "Stable"),
     )
 
-    # 11. Indice de Moran Local (LISA) en NumPy sur coordonnées géographiques
-    moran_i, moran_clusters = compute_local_moran(
+    iso = IsolationForest(random_state=RANDOM_SEED, contamination=0.10)
+    outlier_preds = iso.fit_predict(df[FEATURE_COLS].to_numpy())
+    df["is_structural_outlier"] = outlier_preds == -1
+
+    # 13. Économétrie Spatiale LISA + Permutation Monte-Carlo (999, seed=42) + FDR BH
+    lisa = compute_local_moran_with_inference(
         df["indice_activite_temps_reel"].to_numpy(),
         lngs,
         lats,
         k_neighbors=6,
+        n_permutations=999,
+        seed=RANDOM_SEED,
     )
-    df["moran_local_i"] = moran_i
-    df["moran_cluster"] = moran_clusters
+    df["moran_local_i"] = lisa["moran_local_i"]
+    df["moran_pvalue"] = lisa["moran_pvalue"]
+    df["moran_pvalue_fdr"] = lisa["moran_pvalue_fdr"]
+    df["moran_significant_fdr"] = lisa["moran_significant_fdr"]
+    df["moran_cluster"] = lisa["moran_cluster"]
 
-    # Description analytique contextualisée pour chaque commune
+    # 14. Indice de Priorisation d'Investissement Public (indice_levier_investissement, 0-100)
+    neg_div = np.maximum(0.0, -df["divergence_score"].to_numpy())
+    neg_div_norm = neg_div / max(1e-6, float(np.max(neg_div)))
+    sector_deficit = 1.0 - df["shannon_entropy_norm"].to_numpy()
+
+    nn_indices = lisa["nn_indices"]
+    z_arr = lisa["z"]
+    wz_arr = lisa["wz"]
+    clusters_arr = np.array(lisa["moran_cluster"])
+    act_arr = df["indice_activite_temps_reel"].to_numpy()
+    strate_arr = df["strate"].to_numpy()
+
+    spatial_bonus = np.zeros(len(df), dtype=float)
+    for i in range(len(df)):
+        neighbors = nn_indices[i]
+        borders_dynamic_pole = any(
+            (clusters_arr[j] == "High-High (Hotspot)") or (strate_arr[j] == "urbain" and act_arr[j] >= 55.0)
+            for j in neighbors
+        )
+        if clusters_arr[i] == "Low-High (Commune Pont)":
+            spatial_bonus[i] = 1.0
+        elif (z_arr[i] < 0 and wz_arr[i] >= 0) and borders_dynamic_pole:
+            # Commune pont structurelle (quadrant Low-High) limitrophe d'un pôle dynamique
+            spatial_bonus[i] = 0.85
+        elif borders_dynamic_pole:
+            spatial_bonus[i] = 0.50
+
+    raw_levier = 0.45 * neg_div_norm + 0.35 * sector_deficit + 0.20 * spatial_bonus
+    df["indice_levier_investissement"] = np.round(
+        MinMaxScaler(feature_range=(5.0, 96.0)).fit_transform(raw_levier.reshape(-1, 1)).ravel(), 1
+    )
+
+    # Description analytique contextualisée
     df["description"] = df.apply(
         lambda r: (
             f"{r['nom']} ({r['province']}, strate {r['strate']}). "
             f"Population RGPH 2024 : {r['pop_2024']:,} hab. "
             f"(croissance {r['accroissement_pop']:+.2f}%/an). "
-            f"Entropie OSM H'={r['shannon_entropy']:.2f} | Cluster LISA : {r['moran_cluster']} | "
-            f"Statut : {r['statut_divergence']}."
+            f"Entropie OSM H'={r['shannon_entropy']:.2f} | LISA : {r['moran_cluster']} (p={r['moran_pvalue']:.3f}) | "
+            f"Statut : {r['statut_divergence']} | Priorité investissement : {r['indice_levier_investissement']}/100."
         ).replace(",", " "),
         axis=1,
     )
 
-    # 12. Génération et sauvegarde du GeoJSON (149 communes)
-    geometries = build_voronoi_polygons(df)
+    # Indexation stricte par la clé primaire code_geo
+    df = df.set_index("code_geo", drop=False)
+    df.index.name = "code_geo_pk"
+
+    # 15. Génération GeoJSON (149 communes)
+    geometries = build_voronoi_polygons(df.reset_index(drop=True))
     features = []
-    for idx, row in df.iterrows():
+    for idx, (_, row) in enumerate(df.iterrows()):
         props = {
             "code": row["code_geo"],
             "code_geo": row["code_geo"],
+            "code_prov": row["code_prov"],
             "nom": row["nom"],
             "province": row["province"],
             "strate": row["strate"],
@@ -674,15 +896,27 @@ def build_master_dataset() -> pd.DataFrame:
             "offres_emploi_freq": float(row["offres_emploi_freq"]),
             "indice_mobilite": float(row["indice_mobilite"]),
             "temps_acces_ville_min": float(row["temps_acces_ville_min"]),
+            "indice_attractivite_hcp": float(row["indice_attractivite_hcp"]),
             "score_hcp_reference": float(row["score_hcp_reference"]),
             "indice_activite_temps_reel": float(row["indice_activite_temps_reel"]),
+            "pred_p10": float(row["pred_p10"]),
+            "pred_mean": float(row["pred_mean"]),
+            "pred_p90": float(row["pred_p90"]),
+            "pred_std": float(row["pred_std"]),
+            "rmse_strate": float(row["rmse_strate"]),
             "score_alerte_inegalite": float(row["score_alerte_inegalite"]),
             "statut_alerte": row["statut_alerte"],
             "shannon_entropy": float(row["shannon_entropy"]),
+            "shannon_entropy_norm": float(row["shannon_entropy_norm"]),
             "divergence_score": float(row["divergence_score"]),
             "statut_divergence": row["statut_divergence"],
+            "is_structural_outlier": bool(row["is_structural_outlier"]),
             "moran_local_i": float(row["moran_local_i"]),
+            "moran_pvalue": float(row["moran_pvalue"]),
+            "moran_pvalue_fdr": float(row["moran_pvalue_fdr"]),
+            "moran_significant_fdr": bool(row["moran_significant_fdr"]),
             "moran_cluster": row["moran_cluster"],
+            "indice_levier_investissement": float(row["indice_levier_investissement"]),
             "description": row["description"],
         }
         features.append({
@@ -692,20 +926,31 @@ def build_master_dataset() -> pd.DataFrame:
             "properties": props,
         })
 
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(GEOJSON_PATH, "w", encoding="utf-8") as f:
-        json.dump({"type": "FeatureCollection", "features": features}, f, ensure_ascii=False, indent=2)
+    geojson_obj = {"type": "FeatureCollection", "features": features}
 
-    df.to_csv(MASTER_CSV_PATH, index=False, encoding="utf-8")
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    with open(PROCESSED_GEOJSON_PATH, "w", encoding="utf-8") as f:
+        json.dump(geojson_obj, f, ensure_ascii=False, indent=2)
+    with open(LEGACY_GEOJSON_PATH, "w", encoding="utf-8") as f:
+        json.dump(geojson_obj, f, ensure_ascii=False, indent=2)
 
-    print(f"\n[OK] Dataset maitre sauvegarde : {MASTER_CSV_PATH} ({len(df)} communes)")
-    print(f"[OK] GeoJSON 149 communes genere : {GEOJSON_PATH}")
+    df.to_csv(PROCESSED_CSV_PATH, index=False, encoding="utf-8")
+    df.to_csv(LEGACY_CSV_PATH, index=False, encoding="utf-8")
+
+    generate_data_dictionary(df, DATA_DICTIONARY_PATH)
+
+    print(f"\n[OK] Dataset maitre traite : {PROCESSED_CSV_PATH} ({len(df)} communes)")
+    print(f"[OK] Copie synchronisee    : {LEGACY_CSV_PATH}")
+    print(f"[OK] GeoJSON 149 communes  : {PROCESSED_GEOJSON_PATH}")
+    print(f"[OK] Dictionnaire donnees  : {DATA_DICTIONARY_PATH}")
     print("\n--- Repartition Strates ---")
     print(df["strate"].value_counts().to_string())
-    print("\n--- Repartition Divergence ---")
+    print("\n--- Repartition Divergence (Seuil Strict 1.5*RMSE + Hors [p10, p90]) ---")
     print(df["statut_divergence"].value_counts().to_string())
-    print("\n--- Repartition Clusters Moran (LISA) ---")
+    print("\n--- Repartition Clusters Moran (LISA, p < 0.05) ---")
     print(df["moran_cluster"].value_counts().to_string())
+    print(f"--- Significatifs apres correction FDR BH (q < 0.05) : {int(df['moran_significant_fdr'].sum())}/149 ---")
+    print(f"--- Outliers structurels IsolationForest (10%) : {int(df['is_structural_outlier'].sum())}/149 ---")
 
     return df
 

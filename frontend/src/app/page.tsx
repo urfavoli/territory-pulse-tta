@@ -12,7 +12,7 @@ export default function Home() {
   const [features, setFeatures] = useState<TerritoryGeoJSONFeature[]>(FALLBACK_GEOJSON.features);
   const [meta, setMeta] = useState<RegionMeta>(FALLBACK_META);
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
-  const [selectedCode, setSelectedCode] = useState<string>('TTA-CHF-02'); // Bab Taza sélectionné par défaut pour illustrer l'enclavement
+  const [selectedCode, setSelectedCode] = useState<string>('11510501'); // Commune de Bab Taza (Chefchaouen) par défaut
   const [activeStrate, setActiveStrate] = useState<string>('all');
   const [activeProvince, setActiveProvince] = useState<string>('Toutes');
 
@@ -74,6 +74,8 @@ export default function Home() {
                     ...f.properties,
                     indice_activite_temps_reel: result.simulation.scores.indice_activite_temps_reel,
                     score_alerte_inegalite: result.simulation.scores.score_alerte_inegalite,
+                    divergence_score: result.simulation.scores.divergence_score ?? f.properties.divergence_score,
+                    statut_divergence: result.simulation.scores.statut_divergence ?? f.properties.statut_divergence,
                     statut_alerte:
                       result.simulation.scores.score_alerte_inegalite >= 65
                         ? 'Critique'

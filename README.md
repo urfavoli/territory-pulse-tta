@@ -1,171 +1,99 @@
 # TerritoryPulse TTA — Datathon Data-Territoires 2026
-**Système Décisionnel d'Évaluation Haute Fréquence & Simulateur de Résilience Territoriale**  
-*Région Tanger-Tétouan-Al Hoceima (TTA) — Maroc*
+
+**Système Décisionnel d'Évaluation Haute Fréquence, d'Économétrie Spatiale & de Priorisation d'Investissement Public**  
+*Région Tanger-Tétouan-Al Hoceima (TTA) — 149 Communes Officielles (`code_geo` à 8 chiffres) & 8 Provinces — Soumission du 4 décembre 2026*
 
 ---
 
-## 🎯 Contexte & Problématique Territoriale
+## 1. Objectif & Problématique Territoriale
 
-La région Tanger-Tétouan-Al Hoceima (TTA) présente une dynamique à double vitesse emblématique :
-1. **L'Axe Atlantique & Détroit hyper-connecté :** Métropole de Tanger, mégaport mondial **Tanger Med** (Fahs-Anjra), zones franches automobiles (TFZ / Renault Tanger), pôle balnéaire de Tamuda Bay (M'diq-Fnideq).
-2. **L'Arrière-pays Rifain enclavé :** Hautes montagnes de Chefchaouen (Bab Taza, Jebha), collines pré-rifaines d'Ouezzane (Zoumi), et plateaux isolés d'Al Hoceima (Targuist), caractérisés par un relief difficile, un temps d'accès élevé aux services essentiels, et une vulnérabilité accrue aux aléas climatiques.
+**TerritoryPulse TTA** détecte les signaux de divergence entre la dynamique économique haute fréquence des territoires et la référence démographique décennale du Haut-Commissariat au Plan (HCP), tout en neutralisant le **« Biais de la Moyenne »** entre :
+1. **L'Axe Atlantique & Détroit (20 communes urbaines) :** pôles métropolitains, portuaires et industriels (Tanger-Assilah, M'diq-Fnideq, Tétouan, Larache, Al Hoceima).
+2. **L'Arrière-pays Rifain & Pré-Rifain (129 communes rurales) :** communes soumises à un enclavement topographique fort (Chefchaouen, Ouezzane, Al Hoceima rural, Tétouan intérieur).
 
-### Le Piège du « Biais de la Moyenne »
-Si un décideur public se fie à la moyenne régionale globale (ex: indice d'activité estimé à **54.2 pts**), les investissements colossaux et l'hyper-activité logistique de Tanger-Med (**84.6 pts**) masquent le décrochage sévère des douars enclavés (**~21 pts**).  
-**TerritoryPulse TTA** résout cette asymétrie d'information par la décomposition spatiale fine et l'estimation continue en temps réel.
-
----
-
-## 🔬 Fondements Méthodologiques (Steele et al., 2017)
-
-Inspiré des travaux de référence sur la cartographie de la pauvreté et de l'activité économique par fusion de données satellites et mobiles (*Steele et al., 2017, Nature/World Bank*), le moteur s'appuie sur 5 signaux non-conventionnels haute fréquence :
-
-| Indicateur | Proxy de Mesure | Rôle dans le Modèle |
-| :--- | :--- | :--- |
-| `luminosite_nocturne` | Satellite VIIRS / DMSP-OLS ($nW/cm^2/sr$) | Proxy d'électrification, d'activité industrielle et commerciale nocturne |
-| `densite_poi` | OpenStreetMap ($POI/km^2$) | Offre de services de proximité (santé, éducation, banques, commerces) |
-| `offres_emploi_freq` | Scraping web haute fréquence | Dynamisme immédiat du marché de l'emploi formel |
-| `indice_mobilite` | Flux pendulaires et routiers ($0-100$) | Connectivité, attractivité économique et intensité des échanges |
-| `temps_acces_ville_min`| Temps de trajet pôle >50k hab ($min$) | Friction géographique, degré d'isolement et d'enclavement |
-| `score_hcp_reference` | Baseline officielle HCP ($0-100$) | Ancrage institutionnel (Haut-Commissariat au Plan) |
+Le système produit :
+- Un diagnostic stratifié Urbain/Rural avec intervalles d'incertitude `[pred_p10, pred_p90]` (200 arbres `RandomForestRegressor`).
+- Une cartographie économétrique LISA rigoureuse (`moran_pvalue` Monte-Carlo 999 permutations + correction FDR Benjamini-Hochberg).
+- Un score opérationnel de priorisation des investissements publics : `indice_levier_investissement` (0–100).
+- Une **démo autonome hors-ligne zéro-dépendance** (`demo_offline.html`) ouvrable directement dans tout navigateur.
 
 ---
 
-## ⚙️ Architecture Technique (100% Offline-First)
-
-Conformément à la contrainte critique de connectivité mobile limitée :
-- **Aucune dépendance à Docker** ni à de lourds modèles deep learning (PyTorch/TensorFlow).
-- **Stockage local :** Base relationnelle embarquée SQLite (`backend/territory_pulse.db`).
-- **Data Science :** Double modèle `RandomForestRegressor` Scikit-Learn :
-  - **Sous-modèle Urbain :** Calibré pour capter la sensibilité à l'emploi formel, aux POI et à la luminosité.
-  - **Sous-modèle Rural :** Calibré pour capturer la friction exponentielle de l'enclavement et la mobilité de subsistance.
-- **Frontend Next.js App Router (Dark Mode) :**
-  - Carte choroplèthe vectorielle SVG/GeoJSON de la région TTA **100% autonome sans connexion internet** (pas de dépendance bloquante envers des tuiles distantes).
-  - Simulateur de choc économique avec sliders interactifs en temps réel.
-  - Recommandation prescriptive d'allocation budgétaire du **Fonds de Péréquation Territoriale**.
-
----
-
-## 📁 Arborescence du Projet
+## 2. Structure du Projet
 
 ```text
 nexora/
-├── backend/
-│   ├── .venv/                   # Environnement virtuel Python local
-│   ├── data/
-│   │   └── territories.geojson  # GeoJSON des 20 territoires TTA
-│   ├── main.py                  # API FastAPI (CORS, /territories, /simulate, /kpis)
-│   ├── ml_engine.py             # Double RandomForestRegressor (Urbain/Rural)
-│   ├── requirements.txt         # fastapi, uvicorn, pandas, scikit-learn, pydantic
-│   ├── run_backend.bat          # Lanceur automatique Windows
-│   ├── seed_data.py             # Générateur dataset réaliste + SQLite
-│   └── territory_pulse.db       # Base de données locale SQLite
-├── frontend/
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── globals.css      # Thème sombre, transitions et scrollbars
-│   │   │   ├── layout.tsx       # Root layout Next.js
-│   │   │   └── page.tsx         # Dashboard 3 colonnes réactif
-│   │   ├── components/
-│   │   │   ├── DecisionPanel.tsx# Fiche zone, biais Tanger-Med, allocation fonds
-│   │   │   ├── Header.tsx       # Barres de stats régionales & statut réseau
-│   │   │   ├── SidebarFilters.tsx# Filtres strate/province & Sliders de choc
-│   │   │   └── TerritoryMap.tsx # Carte choroplèthe vectorielle 100% Offline
-│   │   ├── data/
-│   │   │   └── fallbackTerritories.ts # Cache local autonome
-│   │   └── types/
-│   │       └── index.ts         # Types TypeScript stricts
-│   ├── next.config.mjs
-│   ├── package.json
-│   ├── postcss.config.js
-│   ├── run_frontend.bat         # Lanceur automatique Windows
-│   ├── tailwind.config.js
-│   └── tsconfig.json
-├── run_all.bat                  # Lance Backend + Frontend en 1 clic
-└── README.md
+├── demo_offline.html                              # Démo HTML/SVG/JS 100% autonome (zéro serveur, zéro npm)
+├── README.md                                      # Documentation méthodologique et reproductibilité
+└── backend/
+    ├── build_master_dataset.py                    # Pipeline ETL, LISA Monte-Carlo/FDR, incertitude & dictionnaire
+    ├── ml_engine.py                               # Double RF stratifié, KFold vs GroupKFold, ablation & 3 SVGs
+    ├── seed_data.py                               # Chargement SQLite (territory_pulse.db)
+    ├── main.py                                    # API FastAPI (/territories, /metrics, /simulate, /kpis, /refresh-schedule)
+    ├── territory_pulse.db                         # Base SQLite locale (149 communes)
+    ├── data/
+    │   ├── raw_hcp/                               # Sources brutes immuables (RGPH 2014-2024 .xlsx & note .docx)
+    │   ├── osm_poi_tta.csv                        # Extraction brute OpenStreetMap Overpass (8 provinces, Nov 2026)
+    │   ├── processed/
+    │   │   ├── tta_master_dataset.csv             # Dataset maître nettoyé (149 communes, clé code_geo)
+    │   │   └── tta_master_dataset.geojson         # Polygones Voronoi WGS84 enrichis
+    │   ├── tta_master_dataset.csv                 # Copie synchronisée rétrocompatible
+    │   ├── territories.geojson                    # Copie synchronisée rétrocompatible
+    │   └── DATA_DICTIONARY.md                     # Dictionnaire officiel auto-généré (61 colonnes)
+    └── reports/figures/
+        ├── ml_and_spatial_reports.json            # Synthèse complète ML, ablation, LISA et Top 10 priorité
+        ├── ml_and_spatial_reports.md              # Rapport Markdown d'audit
+        ├── fig1_feature_importance_ablation.svg   # Permutation importance + étude d'ablation
+        ├── fig2_divergence_uncertainty.svg        # Divergence Δ avec intervalles [p10, p90] et seuil 1.5*RMSE
+        └── fig3_lisa_clusters_map.svg             # Carte choroplèthe LISA (p < 0.05 & FDR)
 ```
 
 ---
 
-## 🚀 Démarrage Rapide
+## 3. Exécution en 3 Commandes Exactes (Environnement Hors-Ligne Strict)
 
-### 1. Démarrage en 1 Clic (Recommandé sous Windows)
-Double-cliquez simplement sur :
-```bat
-run_all.bat
+Aucune installation (`pip install`, `npm install`, `pnpm install`) n'est requise. Depuis la racine `nexora/` :
+
+```powershell
+# 1. Construire le dataset maître (149 communes), le GeoJSON et DATA_DICTIONARY.md
+backend\.venv\Scripts\python.exe backend\build_master_dataset.py
+
+# 2. Entraîner les modèles stratifiés (KFold & GroupKFold spatial), exporter rapports, 3 SVGs et demo_offline.html
+backend\.venv\Scripts\python.exe backend\ml_engine.py
+
+# 3. Régénérer la base SQLite locale backend/territory_pulse.db
+backend\.venv\Scripts\python.exe backend\seed_data.py
 ```
 
-### 2. Démarrage Manuel
-
-#### Backend (FastAPI) :
-```bash
-cd backend
-# Si l'environnement virtuel n'est pas encore créé :
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-
-# Initialiser la base SQLite & GeoJSON :
-.venv\Scripts\python seed_data.py
-
-# Démarrer le serveur API :
-.venv\Scripts\uvicorn main:app --host 127.0.0.1 --port 8000 --reload
+*(Optionnel)* Lancer l'API FastAPI locale :
+```powershell
+backend\.venv\Scripts\uvicorn.exe --app-dir backend main:app --host 127.0.0.1 --port 8000
 ```
-- API Swagger interactive : [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
-#### Frontend (Next.js) :
-```bash
-cd frontend
-npm install --prefer-offline
-npm run dev
-```
-- Dashboard interactif : [http://localhost:3000](http://localhost:3000)
+Ou ouvrir directement **`demo_offline.html`** dans n'importe quel navigateur sans serveur.
 
 ---
 
-## 📡 Spécification de l'API Backend
+## 4. Reproductibilité (`RANDOM_SEED = 42`) & Résultats Clés
 
-### `GET /api/territories`
-Retourne les 20 territoires des 8 provinces avec polygones GeoJSON et scores ML calculés.
-- Paramètres optionnels : `?province=Chefchaouen` ou `?strate=rural`.
-
-### `POST /api/simulate`
-Simule en direct un choc territorial.
-**Exemple de requête :**
-```json
-{
-  "territory_code": "TTA-CHF-02",
-  "variations": {
-    "luminosite_nocturne": -30.0,
-    "offres_emploi_freq": -35.0,
-    "temps_acces_ville_min": 40.0
-  }
-}
-```
-**Réponse :**
-```json
-{
-  "territoire_nom": "Bab Taza & Haut Rif",
-  "baseline": {
-    "scores": { "indice_activite_temps_reel": 21.0, "score_alerte_inegalite": 82.5 }
-  },
-  "simulation": {
-    "delta_activite": -3.8,
-    "delta_alerte": +6.2
-  },
-  "analyse_choc": {
-    "severite": "CRITIQUE",
-    "recommandation_fonds": "8.8 M MAD",
-    "actions_prioritaires": [
-      "Déclenchement du Fonds Spécial de Résilience Territoriale TTA",
-      "Subvention logistique pour le désenclavement des marchés ruraux hebdomadaires"
-    ]
-  }
-}
-```
+- **Graine déterministe globale (`seed = 42`)** fixée sur : `numpy.random`, `RandomForestRegressor` (200 arbres, strates `urbain` n=20 et `rural` n=129), `KFold(n_splits=5, shuffle=True, random_state=42)`, `GroupKFold` spatial par `code_prov`, `permutation_importance(n_repeats=20, random_state=42)`, `IsolationForest(random_state=42, contamination=0.10)` et les `999` permutations Monte-Carlo LISA (`np.random.default_rng(42)`).
+- **Double validation croisée :**
+  - **KFold (5 plis) :** Global $R^2 = 0.9599$ (`RMSE = 3.07`) | Urbain $R^2 = 0.8251$ (`RMSE = 5.86`) | Rural $R^2 = 0.9656$ (`RMSE = 2.358`).
+  - **GroupKFold Spatial (`code_prov`, 8 blocs) :** Global $R^2 = 0.8583$ (`RMSE = 5.772`) | Urbain $R^2 = 0.7086$ (`RMSE = 7.564`, 7 provinces) | Rural $R^2 = 0.8170$ (`RMSE = 5.441`, 8 provinces).
+- **Qualification stricte de divergence :** une commune n'est classée en `Signal de divergence positive à vérifier` (32 communes) ou `Signal de divergence négative à vérifier` (29 communes) que si $|\Delta| > 1.5 \times \text{RMSE}_{\text{strate}}$ **et** si `indice_attractivite_hcp` est hors de `[pred_p10, pred_p90]`. Les 88 autres communes sont `Aligné (dans l'intervalle d'incertitude)`.
+- **LISA ($k=6$ normalisé en ligne, $p < 0.05$ + correction FDR Benjamini-Hochberg) :** 48 `Low-Low (Coldspot)`, 28 `High-High (Hotspot)`, 1 `High-Low (Pôle Isolé)`, 72 `Non significatif` (dont 57 communes confirmées après FDR $q < 0.05$).
 
 ---
 
-## 🏆 Présentation au Datathon 2026
-- **Axe Littoral vs Arrière-pays :** Démontre la rupture entre Tanger (82 pts) et Bab Taza (21 pts).
-- **Simulateur Interactif :** Permet aux membres du jury d'ajuster les curseurs en direct pour tester la résilience des politiques publiques.
-- **Offline-First :** Démonstration infaillible même en salle blanche sans accès Wi-Fi.
+## 5. Licences & Limites Méthodologiques
+
+### Licences des Données
+- **RGPH 2014 & 2024 (HCP) :** Open Data Haut-Commissariat au Plan du Royaume du Maroc (`backend/data/raw_hcp/`).
+- **OpenStreetMap (Overpass API, Nov 2026) :** Open Database License (**ODbL 1.0**), © contributeurs OpenStreetMap.
+- **Calibration VIIRS Black Marble :** NASA Earthdata Open.
+- **Code & Méthodologie TerritoryPulse TTA :** CC-BY-4.0 / MIT.
+
+### Limites Méthodologiques Explicites
+1. **Nature associative du simulateur (`POST /api/simulate`) :** le Random Forest capture des corrélations non linéaires observées entre signaux ; les scénarios simulés constituent une **analyse de sensibilité exploratoire** et **non une estimation d'impact causal** (aucune identification contrefactuelle ou quasi-expérimentale).
+2. **Granularité provinciale des POI OSM :** `osm_poi_tta.csv` est agrégé par province puis désagrégé par commune via des poids démographiques et corridor ; l'étude d'ablation confirme que la validation spatiale `GroupKFold` pénalise les signaux à composante provinciale.
+3. **Maillage cartographique Voronoi :** les polygones GeoJSON sont des cellules de Voronoi bornées sur l'emprise provinciale à partir de centroïdes géodésiques (à des fins de visualisation décisionnelle hors-ligne) et ne remplacent pas les limites administratives cadastrales officielles.
+4. **Proxys haute fréquence :** `luminosite_nocturne` et `offres_emploi_freq` sont des proxys calibrés sur la structure territoriale TTA ; le endpoint `GET /api/refresh-schedule` documente le protocole de branchement sur flux mensuels/hebdomadaires en production.

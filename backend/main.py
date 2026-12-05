@@ -2,7 +2,8 @@
 main.py
 FastAPI API pour TerritoryPulse TTA - Datathon Data-Territoires 2026.
 Fournit les endpoints territoriaux (149 communes), les métriques ML/spatiales,
-le flux GeoJSON et la simulation de chocs économiques.
+le flux GeoJSON, le simulateur associatif avec incertitude [p10, p90] et le
+protocole de rafraîchissement quasi temps réel.
 100% Offline-First avec SQLite local et Scikit-Learn.
 """
 
@@ -10,7 +11,8 @@ import json
 import os
 import sys
 import sqlite3
-from typing import Dict, Any, List, Optional
+from typing import Any, Dict, List, Optional
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -24,8 +26,11 @@ from ml_engine import ml_engine, FEATURE_COLS
 
 app = FastAPI(
     title="TerritoryPulse TTA - API Décisionnelle",
-    description="Système d'évaluation de l'activité économique, d'économétrie spatiale et d'alerte aux inégalités territoriales (149 communes TTA)",
-    version="2.0.0",
+    description=(
+        "Système d'évaluation haute fréquence, d'économétrie spatiale (LISA + FDR) "
+        "et de priorisation d'investissement territorial (149 communes TTA)"
+    ),
+    version="2.1.0",
 )
 
 app.add_middleware(
@@ -47,7 +52,7 @@ def get_db_connection():
 
 @app.on_event("startup")
 def startup_event():
-    """Initialise la base SQLite si nécessaire et vérifie le moteur ML."""
+    """Initialise la base SQLite si nécessaire."""
     if not os.path.exists(DB_PATH):
         init_db(DB_PATH)
 
@@ -60,6 +65,13 @@ class SimulationInput(BaseModel):
     )
 
 
+def _normalize_row(row: sqlite3.Row) -> Dict[str, Any]:
+    d = dict(row)
+    d["is_structural_outlier"] = bool(d.get("is_structural_outlier", 0))
+    d["moran_significant_fdr"] = bool(d.get("moran_significant_fdr", 0))
+    return d
+
+
 @app.get("/")
 def read_root():
     return {
@@ -67,12 +79,13 @@ def read_root():
         "region": "Tanger-Tétouan-Al Hoceima",
         "communes": 149,
         "status": "online (offline-ready)",
-        "models": "Double Random Forest Stratifié (Urbain/Rural)",
+        "models": "Double Random Forest Stratifié (200 arbres, seed=42)",
         "endpoints": [
             "/api/territories",
             "/api/metrics",
             "/api/simulate",
             "/api/kpis",
+            "/api/refresh-schedule",
         ],
     }
 
@@ -83,9 +96,9 @@ def get_territories(
     strate: Optional[str] = Query(None, description="Filtrer par strate: 'urbain' ou 'rural'"),
 ):
     """
-    Retourne l'ensemble des 149 communes avec leurs géométries GeoJSON,
-    leurs scores ML temps réel et leurs métriques d'économétrie spatiale
-    (Entropie de Shannon, Score de Divergence, Cluster Moran LISA).
+    Retourne les 149 communes avec géométries GeoJSON, métriques d'incertitude [pred_p10, pred_p90],
+    inférence LISA (moran_pvalue, moran_pvalue_fdr), outliers structurels (IsolationForest)
+    et indice de priorisation d'investissement public (indice_levier_investissement).
     """
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -113,27 +126,18 @@ def get_territories(
     max_pole_nom = "Pôle Tanger-Tétouan"
 
     for r in rows:
-        row_dict = dict(r)
+        row_dict = _normalize_row(r)
         geom = json.loads(row_dict.pop("geometry_json"))
 
-        # Inférence ML temps réel et calcul dynamique de divergence
         ml_scores = ml_engine.predict_territory(row_dict)
-        row_dict["indice_activite_temps_reel"] = ml_scores["indice_activite_temps_reel"]
-        row_dict["score_alerte_inegalite"] = ml_scores["score_alerte_inegalite"]
-        row_dict["divergence_score"] = ml_scores["divergence_score"]
-        row_dict["statut_divergence"] = ml_scores["statut_divergence"]
+        row_dict["pred_p10"] = float(row_dict.get("pred_p10", ml_scores["pred_p10"]))
+        row_dict["pred_mean"] = float(row_dict.get("pred_mean", ml_scores["pred_mean"]))
+        row_dict["pred_p90"] = float(row_dict.get("pred_p90", ml_scores["pred_p90"]))
+        row_dict["pred_std"] = float(row_dict.get("pred_std", ml_scores["pred_std"]))
 
-        if row_dict["score_alerte_inegalite"] >= 65:
-            statut_alerte = "Critique"
-        elif row_dict["score_alerte_inegalite"] >= 45:
-            statut_alerte = "Vigilance"
-        else:
-            statut_alerte = "Stable"
-        row_dict["statut_alerte"] = statut_alerte
-
-        act = ml_scores["indice_activite_temps_reel"]
+        act = float(row_dict["indice_activite_temps_reel"])
         total_activite += act
-        total_alerte += ml_scores["score_alerte_inegalite"]
+        total_alerte += float(row_dict["score_alerte_inegalite"])
 
         if act > max_pole_score:
             max_pole_score = act
@@ -145,7 +149,6 @@ def get_territories(
             scores_rural.append(act)
 
         territories_list.append(row_dict)
-
         features.append({
             "type": "Feature",
             "id": row_dict["code"],
@@ -179,8 +182,8 @@ def get_territories(
             ),
             "model_metrics": {
                 "global": metrics.get("global", {}),
-                "urbain": {k: v for k, v in metrics.get("urbain", {}).items() if k != "feature_importances"},
-                "rural": {k: v for k, v in metrics.get("rural", {}).items() if k != "feature_importances"},
+                "urbain": {k: v for k, v in metrics.get("urbain", {}).items() if k not in {"feature_importances", "permutation_importances"}},
+                "rural": {k: v for k, v in metrics.get("rural", {}).items() if k not in {"feature_importances", "permutation_importances"}},
             },
         },
         "geojson": {
@@ -194,24 +197,28 @@ def get_territories(
 @app.get("/api/metrics")
 def get_metrics():
     """
-    Retourne les performances complètes du double modèle RandomForestRegressor (R², RMSE, MAE),
-    les importances de variables stratifiées (Urbain vs Rural), et les synthèses spatiales
-    (Entropie de Shannon, Divergence Temps Réel vs HCP, Clusters de Moran LISA).
+    Retourne les performances complètes KFold vs GroupKFold spatial,
+    l'étude d'ablation, la permutation importance, la synthèse LISA (p-value, FDR)
+    et le Top 10 des communes prioritaires selon indice_levier_investissement.
     """
     metrics = ml_engine.get_model_metrics()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT code, nom, province, strate, score_hcp_reference,
-               indice_activite_temps_reel, divergence_score, statut_divergence,
-               shannon_entropy, moran_local_i, moran_cluster
+        SELECT code, code_geo, nom, province, strate,
+               indice_attractivite_hcp, score_hcp_reference,
+               indice_activite_temps_reel, pred_p10, pred_p90,
+               divergence_score, statut_divergence, is_structural_outlier,
+               shannon_entropy, moran_local_i, moran_pvalue, moran_pvalue_fdr,
+               moran_significant_fdr, moran_cluster, indice_levier_investissement
         FROM territories
     """)
-    rows = [dict(r) for r in cursor.fetchall()]
+    rows = [_normalize_row(r) for r in cursor.fetchall()]
     conn.close()
 
-    top_boom = sorted(rows, key=lambda x: x["divergence_score"], reverse=True)[:5]
-    top_decrochage = sorted(rows, key=lambda x: x["divergence_score"])[:5]
+    top_pos = sorted(rows, key=lambda x: x["divergence_score"], reverse=True)[:5]
+    top_neg = sorted(rows, key=lambda x: x["divergence_score"])[:5]
+    top_levier = sorted(rows, key=lambda x: x["indice_levier_investissement"], reverse=True)[:10]
     avg_shannon = round(sum(r["shannon_entropy"] for r in rows) / max(1, len(rows)), 4)
 
     return {
@@ -219,9 +226,11 @@ def get_metrics():
         "spatial_econometrics": {
             "mean_shannon_entropy": avg_shannon,
             "moran_clusters": metrics.get("moran_clusters", {}),
+            "moran_fdr_significant_count": metrics.get("moran_fdr_significant_count", 0),
             "divergence_statuts": metrics.get("divergence_statuts", {}),
-            "top_boom_divergence": top_boom,
-            "top_decrochage_divergence": top_decrochage,
+            "top_divergence_positive": top_pos,
+            "top_divergence_negative": top_neg,
+            "top_10_levier_investissement": top_levier,
         },
     }
 
@@ -229,8 +238,8 @@ def get_metrics():
 @app.post("/api/simulate")
 def simulate_economic_shock(payload: SimulationInput):
     """
-    Simule un choc économique interactif sur une commune.
-    Recalcule immédiatement l'impact avec le moteur Scikit-Learn et la divergence HCP.
+    Simulation de sensibilité associative sur une commune.
+    Inclut explicitement l'avertissement méthodologique et l'intervalle [pred_p10, pred_p90] simulé.
     """
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -247,7 +256,7 @@ def simulate_economic_shock(payload: SimulationInput):
             detail=f"Territoire introuvable avec l'identifiant '{payload.territory_code}'",
         )
 
-    territory_dict = dict(row)
+    territory_dict = _normalize_row(row)
     territory_dict.pop("geometry_json", None)
 
     return ml_engine.simulate_shock(territory_dict, payload.variations)
@@ -259,24 +268,20 @@ def get_kpis():
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM territories")
-    rows = cursor.fetchall()
+    rows = [_normalize_row(r) for r in cursor.fetchall()]
     conn.close()
 
-    territories = []
-    for r in rows:
-        d = dict(r)
+    for d in rows:
         d.pop("geometry_json", None)
-        scores = ml_engine.predict_territory(d)
-        d.update(scores)
-        territories.append(d)
 
-    top_vulnerables = sorted(territories, key=lambda x: x["score_alerte_inegalite"], reverse=True)[:5]
-    top_dynamiques = sorted(territories, key=lambda x: x["indice_activite_temps_reel"], reverse=True)[:5]
-    top_boom = sorted(territories, key=lambda x: x["divergence_score"], reverse=True)[:5]
-    top_decrochage = sorted(territories, key=lambda x: x["divergence_score"])[:5]
+    top_vulnerables = sorted(rows, key=lambda x: x["score_alerte_inegalite"], reverse=True)[:5]
+    top_dynamiques = sorted(rows, key=lambda x: x["indice_activite_temps_reel"], reverse=True)[:5]
+    top_pos = sorted(rows, key=lambda x: x["divergence_score"], reverse=True)[:5]
+    top_neg = sorted(rows, key=lambda x: x["divergence_score"])[:5]
+    top_levier = sorted(rows, key=lambda x: x["indice_levier_investissement"], reverse=True)[:5]
 
     return {
-        "nb_territoires": len(territories),
+        "nb_territoires": len(rows),
         "model_metrics": ml_engine.get_model_metrics(),
         "zones_critiques": [
             {
@@ -286,6 +291,9 @@ def get_kpis():
                 "score_alerte": t["score_alerte_inegalite"],
                 "temps_acces": t["temps_acces_ville_min"],
                 "moran_cluster": t["moran_cluster"],
+                "moran_pvalue": t["moran_pvalue"],
+                "moran_pvalue_fdr": t["moran_pvalue_fdr"],
+                "indice_levier_investissement": t["indice_levier_investissement"],
             }
             for t in top_vulnerables
         ],
@@ -295,16 +303,76 @@ def get_kpis():
                 "nom": t["nom"],
                 "province": t["province"],
                 "indice_activite": t["indice_activite_temps_reel"],
+                "pred_p10": t["pred_p10"],
+                "pred_p90": t["pred_p90"],
                 "shannon_entropy": t["shannon_entropy"],
             }
             for t in top_dynamiques
         ],
-        "top_boom_divergence": [
-            {"code": t["code"], "nom": t["nom"], "province": t["province"], "divergence_score": t["divergence_score"]}
-            for t in top_boom
+        "top_priorites_investissement": [
+            {
+                "code": t["code"],
+                "nom": t["nom"],
+                "province": t["province"],
+                "indice_levier_investissement": t["indice_levier_investissement"],
+                "divergence_score": t["divergence_score"],
+                "shannon_entropy": t["shannon_entropy"],
+                "moran_cluster": t["moran_cluster"],
+            }
+            for t in top_levier
         ],
-        "top_decrochage_divergence": [
-            {"code": t["code"], "nom": t["nom"], "province": t["province"], "divergence_score": t["divergence_score"]}
-            for t in top_decrochage
+        "top_divergence_positive": [
+            {"code": t["code"], "nom": t["nom"], "province": t["province"], "divergence_score": t["divergence_score"], "statut_divergence": t["statut_divergence"]}
+            for t in top_pos
+        ],
+        "top_divergence_negative": [
+            {"code": t["code"], "nom": t["nom"], "province": t["province"], "divergence_score": t["divergence_score"], "statut_divergence": t["statut_divergence"]}
+            for t in top_neg
+        ],
+    }
+
+
+@app.get("/api/refresh-schedule")
+def get_refresh_schedule():
+    """
+    Retourne le protocole opérationnel de mise à jour quasi temps réel des sources
+    de TerritoryPulse TTA.
+    """
+    return {
+        "architecture": "Pipeline Hybride Multi-Fréquence (Offline-First avec synchronisation planifiée)",
+        "primary_key": "code_geo (8 chiffres HCP)",
+        "sources": [
+            {
+                "source": "VIIRS NASA Black Marble (VNP46A3)",
+                "frequence": "Mensuelle",
+                "cron_indicatif": "0 3 5 * *",
+                "variable_cible": "luminosite_nocturne",
+                "licence": "NASA Earthdata Open",
+                "latence_operationnelle": "J+5 fin de mois",
+            },
+            {
+                "source": "OpenStreetMap Overpass API",
+                "frequence": "Trimestrielle",
+                "cron_indicatif": "0 2 1 */3 *",
+                "variable_cible": "densite_poi, shannon_entropy",
+                "licence": "ODbL 1.0",
+                "latence_operationnelle": "Trimestre glissant",
+            },
+            {
+                "source": "Offres d'emploi (Anapec & portails régionaux)",
+                "frequence": "Hebdomadaire",
+                "cron_indicatif": "0 4 * * 1",
+                "variable_cible": "offres_emploi_freq",
+                "licence": "Données publiques / agrégation statistique",
+                "latence_operationnelle": "7 jours",
+            },
+            {
+                "source": "RGPH Haut-Commissariat au Plan (HCP)",
+                "frequence": "Décennale",
+                "cron_indicatif": "Référentiel structurel (2014 / 2024 / 2034)",
+                "variable_cible": "indice_attractivite_hcp (socle démographique)",
+                "licence": "Open Data HCP",
+                "latence_operationnelle": "Recensement décennal",
+            },
         ],
     }

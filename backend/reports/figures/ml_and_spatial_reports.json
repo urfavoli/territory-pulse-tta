@@ -1,357 +1,900 @@
 {
   "metrics_ml": {
-    "source": "tta_master_dataset.csv",
+    "random_seed": 42,
+    "n_estimators": 200,
+    "source": "data/processed/tta_master_dataset.csv",
     "total_communes": 149,
     "global": {
-      "r2": 0.9635,
-      "rmse": 2.929,
-      "mae": 1.783
+      "kfold": {
+        "n_splits": 5,
+        "r2": 0.9599,
+        "rmse": 3.07,
+        "mae": 1.896
+      },
+      "spatial_group_kfold": {
+        "n_splits": 8,
+        "group_by": "code_prov",
+        "r2": 0.8583,
+        "rmse": 5.772,
+        "mae": 4.553
+      },
+      "r2": 0.9599,
+      "rmse": 3.07,
+      "mae": 1.896
     },
     "urbain": {
       "n_samples": 20,
+      "kfold": {
+        "n_splits": 5,
+        "r2": 0.8251,
+        "rmse": 5.86,
+        "mae": 3.673
+      },
+      "spatial_group_kfold": {
+        "n_splits": 7,
+        "group_by": "code_prov",
+        "r2": 0.7086,
+        "rmse": 7.564,
+        "mae": 5.559
+      },
       "cv_folds": 5,
-      "r2": 0.8281,
-      "rmse": 5.809,
-      "mae": 3.531,
+      "r2": 0.8251,
+      "rmse": 5.86,
+      "mae": 3.673,
       "feature_importances": {
-        "luminosite_nocturne": 0.5753,
-        "densite_poi": 0.0378,
-        "offres_emploi_freq": 0.1725,
-        "indice_mobilite": 0.1487,
-        "temps_acces_ville_min": 0.0657
+        "luminosite_nocturne": 0.5987,
+        "densite_poi": 0.0095,
+        "offres_emploi_freq": 0.2083,
+        "indice_mobilite": 0.1296,
+        "temps_acces_ville_min": 0.0539
+      },
+      "permutation_importances": {
+        "luminosite_nocturne": {
+          "mean": 0.7573,
+          "std": 0.1622
+        },
+        "densite_poi": {
+          "mean": 0.0024,
+          "std": 0.0009
+        },
+        "offres_emploi_freq": {
+          "mean": 0.1153,
+          "std": 0.0356
+        },
+        "indice_mobilite": {
+          "mean": 0.0735,
+          "std": 0.019
+        },
+        "temps_acces_ville_min": {
+          "mean": 0.0256,
+          "std": 0.0066
+        }
       }
     },
     "rural": {
       "n_samples": 129,
+      "kfold": {
+        "n_splits": 5,
+        "r2": 0.9656,
+        "rmse": 2.358,
+        "mae": 1.62
+      },
+      "spatial_group_kfold": {
+        "n_splits": 8,
+        "group_by": "code_prov",
+        "r2": 0.817,
+        "rmse": 5.441,
+        "mae": 4.397
+      },
       "cv_folds": 5,
-      "r2": 0.9711,
-      "rmse": 2.163,
-      "mae": 1.512,
+      "r2": 0.9656,
+      "rmse": 2.358,
+      "mae": 1.62,
       "feature_importances": {
-        "luminosite_nocturne": 0.1783,
-        "densite_poi": 0.0618,
-        "offres_emploi_freq": 0.0281,
-        "indice_mobilite": 0.0247,
-        "temps_acces_ville_min": 0.7071
+        "luminosite_nocturne": 0.1821,
+        "densite_poi": 0.0596,
+        "offres_emploi_freq": 0.027,
+        "indice_mobilite": 0.0223,
+        "temps_acces_ville_min": 0.7089
+      },
+      "permutation_importances": {
+        "luminosite_nocturne": {
+          "mean": 0.1744,
+          "std": 0.0262
+        },
+        "densite_poi": {
+          "mean": 0.085,
+          "std": 0.0072
+        },
+        "offres_emploi_freq": {
+          "mean": 0.0157,
+          "std": 0.0014
+        },
+        "indice_mobilite": {
+          "mean": 0.0219,
+          "std": 0.0026
+        },
+        "temps_acces_ville_min": {
+          "mean": 0.8645,
+          "std": 0.105
+        }
       }
     },
-    "moran_clusters": {
-      "Low-Low (Coldspot)": 75,
-      "High-High (Hotspot)": 65,
-      "Low-High (Commune Pont)": 7,
-      "High-Low": 2
+    "isolation_forest": {
+      "contamination": 0.1,
+      "n_outliers": 15,
+      "outlier_codes": [
+        "10510101",
+        "10511313",
+        "10510721",
+        "11510101",
+        "12270313",
+        "12270501",
+        "13310103",
+        "14050109",
+        "15110103",
+        "15110105",
+        "15110106",
+        "15110107",
+        "15110109",
+        "15710111",
+        "15730103"
+      ]
     },
+    "ablation_study": [
+      {
+        "scenario": "Modèle complet (5 signaux)",
+        "n_features": 5,
+        "features": [
+          "luminosite_nocturne",
+          "densite_poi",
+          "offres_emploi_freq",
+          "indice_mobilite",
+          "temps_acces_ville_min"
+        ],
+        "global_kfold_r2": 0.9599,
+        "global_kfold_rmse": 3.07,
+        "global_spatial_gkf_r2": 0.8583,
+        "global_spatial_gkf_rmse": 5.772,
+        "urbain_kfold_r2": 0.8251,
+        "urbain_spatial_r2": 0.7086,
+        "rural_kfold_r2": 0.9656,
+        "rural_spatial_r2": 0.817
+      },
+      {
+        "scenario": "Sans OSM (sans densite_poi)",
+        "n_features": 4,
+        "features": [
+          "luminosite_nocturne",
+          "offres_emploi_freq",
+          "indice_mobilite",
+          "temps_acces_ville_min"
+        ],
+        "global_kfold_r2": 0.951,
+        "global_kfold_rmse": 3.393,
+        "global_spatial_gkf_r2": 0.8707,
+        "global_spatial_gkf_rmse": 5.512,
+        "urbain_kfold_r2": 0.8228,
+        "urbain_spatial_r2": 0.7261,
+        "rural_kfold_r2": 0.9511,
+        "rural_spatial_r2": 0.8346
+      },
+      {
+        "scenario": "Sans VIIRS (sans luminosite_nocturne)",
+        "n_features": 4,
+        "features": [
+          "densite_poi",
+          "offres_emploi_freq",
+          "indice_mobilite",
+          "temps_acces_ville_min"
+        ],
+        "global_kfold_r2": 0.942,
+        "global_kfold_rmse": 3.693,
+        "global_spatial_gkf_r2": 0.8457,
+        "global_spatial_gkf_rmse": 6.021,
+        "urbain_kfold_r2": 0.7539,
+        "urbain_spatial_r2": 0.653,
+        "rural_kfold_r2": 0.9489,
+        "rural_spatial_r2": 0.8064
+      }
+    ],
+    "moran_clusters": {
+      "Non significatif": 72,
+      "Low-Low (Coldspot)": 48,
+      "High-High (Hotspot)": 28,
+      "High-Low (Pôle Isolé)": 1
+    },
+    "moran_fdr_significant_count": 57,
     "divergence_statuts": {
-      "Aligné": 71,
-      "Boom non détecté": 43,
-      "Alerte décrochage": 35
+      "Aligné (dans l'intervalle d'incertitude)": 88,
+      "Signal de divergence positive à vérifier": 32,
+      "Signal de divergence négative à vérifier": 29
     }
   },
   "feature_importance_stratified": [
     {
       "feature": "luminosite_nocturne",
-      "importance_urbain": 0.5753,
-      "importance_rural": 0.1783,
-      "ecart_urbain_minus_rural": 0.397
+      "importance_mdi_urbain": 0.5987,
+      "importance_mdi_rural": 0.1821,
+      "permutation_urbain_mean": 0.7573,
+      "permutation_urbain_std": 0.1622,
+      "permutation_rural_mean": 0.1744,
+      "permutation_rural_std": 0.0262
     },
     {
       "feature": "densite_poi",
-      "importance_urbain": 0.0378,
-      "importance_rural": 0.0618,
-      "ecart_urbain_minus_rural": -0.024
+      "importance_mdi_urbain": 0.0095,
+      "importance_mdi_rural": 0.0596,
+      "permutation_urbain_mean": 0.0024,
+      "permutation_urbain_std": 0.0009,
+      "permutation_rural_mean": 0.085,
+      "permutation_rural_std": 0.0072
     },
     {
       "feature": "offres_emploi_freq",
-      "importance_urbain": 0.1725,
-      "importance_rural": 0.0281,
-      "ecart_urbain_minus_rural": 0.1444
+      "importance_mdi_urbain": 0.2083,
+      "importance_mdi_rural": 0.027,
+      "permutation_urbain_mean": 0.1153,
+      "permutation_urbain_std": 0.0356,
+      "permutation_rural_mean": 0.0157,
+      "permutation_rural_std": 0.0014
     },
     {
       "feature": "indice_mobilite",
-      "importance_urbain": 0.1487,
-      "importance_rural": 0.0247,
-      "ecart_urbain_minus_rural": 0.124
+      "importance_mdi_urbain": 0.1296,
+      "importance_mdi_rural": 0.0223,
+      "permutation_urbain_mean": 0.0735,
+      "permutation_urbain_std": 0.019,
+      "permutation_rural_mean": 0.0219,
+      "permutation_rural_std": 0.0026
     },
     {
       "feature": "temps_acces_ville_min",
-      "importance_urbain": 0.0657,
-      "importance_rural": 0.7071,
-      "ecart_urbain_minus_rural": -0.6414
+      "importance_mdi_urbain": 0.0539,
+      "importance_mdi_rural": 0.7089,
+      "permutation_urbain_mean": 0.0256,
+      "permutation_urbain_std": 0.0066,
+      "permutation_rural_mean": 0.8645,
+      "permutation_rural_std": 0.105
+    }
+  ],
+  "ablation_study": [
+    {
+      "scenario": "Modèle complet (5 signaux)",
+      "n_features": 5,
+      "features": [
+        "luminosite_nocturne",
+        "densite_poi",
+        "offres_emploi_freq",
+        "indice_mobilite",
+        "temps_acces_ville_min"
+      ],
+      "global_kfold_r2": 0.9599,
+      "global_kfold_rmse": 3.07,
+      "global_spatial_gkf_r2": 0.8583,
+      "global_spatial_gkf_rmse": 5.772,
+      "urbain_kfold_r2": 0.8251,
+      "urbain_spatial_r2": 0.7086,
+      "rural_kfold_r2": 0.9656,
+      "rural_spatial_r2": 0.817
+    },
+    {
+      "scenario": "Sans OSM (sans densite_poi)",
+      "n_features": 4,
+      "features": [
+        "luminosite_nocturne",
+        "offres_emploi_freq",
+        "indice_mobilite",
+        "temps_acces_ville_min"
+      ],
+      "global_kfold_r2": 0.951,
+      "global_kfold_rmse": 3.393,
+      "global_spatial_gkf_r2": 0.8707,
+      "global_spatial_gkf_rmse": 5.512,
+      "urbain_kfold_r2": 0.8228,
+      "urbain_spatial_r2": 0.7261,
+      "rural_kfold_r2": 0.9511,
+      "rural_spatial_r2": 0.8346
+    },
+    {
+      "scenario": "Sans VIIRS (sans luminosite_nocturne)",
+      "n_features": 4,
+      "features": [
+        "densite_poi",
+        "offres_emploi_freq",
+        "indice_mobilite",
+        "temps_acces_ville_min"
+      ],
+      "global_kfold_r2": 0.942,
+      "global_kfold_rmse": 3.693,
+      "global_spatial_gkf_r2": 0.8457,
+      "global_spatial_gkf_rmse": 6.021,
+      "urbain_kfold_r2": 0.7539,
+      "urbain_spatial_r2": 0.653,
+      "rural_kfold_r2": 0.9489,
+      "rural_spatial_r2": 0.8064
+    }
+  ],
+  "top_10_levier_investissement": [
+    {
+      "code_geo": "15110505",
+      "nom": "Commune de Sebt Azzinate",
+      "province": "Tanger-Assilah",
+      "strate": "rural",
+      "indice_attractivite_hcp": 64.3,
+      "indice_activite_temps_reel": 46.0,
+      "pred_p10": 45.0,
+      "pred_p90": 52.16,
+      "divergence_score": -18.3,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 0.7753,
+      "moran_cluster": "Non significatif",
+      "moran_pvalue": 0.122,
+      "moran_pvalue_fdr": 0.1782,
+      "indice_levier_investissement": 96.0,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "14051317",
+      "nom": "Commune de Teroual",
+      "province": "Ouezzane",
+      "strate": "rural",
+      "indice_attractivite_hcp": 43.3,
+      "indice_activite_temps_reel": 20.1,
+      "pred_p10": 19.74,
+      "pred_p90": 20.85,
+      "divergence_score": -23.2,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.0967,
+      "moran_cluster": "Low-Low (Coldspot)",
+      "moran_pvalue": 0.001,
+      "moran_pvalue_fdr": 0.005,
+      "indice_levier_investissement": 82.0,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "14051309",
+      "nom": "Commune d'Ounnana",
+      "province": "Ouezzane",
+      "strate": "rural",
+      "indice_attractivite_hcp": 41.9,
+      "indice_activite_temps_reel": 19.1,
+      "pred_p10": 18.7,
+      "pred_p90": 19.28,
+      "divergence_score": -22.8,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.0976,
+      "moran_cluster": "Low-Low (Coldspot)",
+      "moran_pvalue": 0.003,
+      "moran_pvalue_fdr": 0.0118,
+      "indice_levier_investissement": 80.7,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "10511303",
+      "nom": "Commune d'Ait Youssef Ou Ali",
+      "province": "Al Hoceima",
+      "strate": "rural",
+      "indice_attractivite_hcp": 51.0,
+      "indice_activite_temps_reel": 28.7,
+      "pred_p10": 26.17,
+      "pred_p90": 31.64,
+      "divergence_score": -22.3,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.1748,
+      "moran_cluster": "Low-Low (Coldspot)",
+      "moran_pvalue": 0.025,
+      "moran_pvalue_fdr": 0.0631,
+      "indice_levier_investissement": 75.9,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "14051313",
+      "nom": "Commune de Sidi Bousber",
+      "province": "Ouezzane",
+      "strate": "rural",
+      "indice_attractivite_hcp": 40.1,
+      "indice_activite_temps_reel": 19.1,
+      "pred_p10": 18.37,
+      "pred_p90": 19.28,
+      "divergence_score": -21.0,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.0869,
+      "moran_cluster": "Low-Low (Coldspot)",
+      "moran_pvalue": 0.001,
+      "moran_pvalue_fdr": 0.005,
+      "indice_levier_investissement": 75.4,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "14050707",
+      "nom": "Commune de Mzefroune",
+      "province": "Ouezzane",
+      "strate": "rural",
+      "indice_attractivite_hcp": 38.9,
+      "indice_activite_temps_reel": 18.3,
+      "pred_p10": 17.5,
+      "pred_p90": 18.4,
+      "divergence_score": -20.6,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.0657,
+      "moran_cluster": "Low-Low (Coldspot)",
+      "moran_pvalue": 0.001,
+      "moran_pvalue_fdr": 0.005,
+      "indice_levier_investissement": 75.0,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "14051303",
+      "nom": "Commune de Lamjaara",
+      "province": "Ouezzane",
+      "strate": "rural",
+      "indice_attractivite_hcp": 40.0,
+      "indice_activite_temps_reel": 19.1,
+      "pred_p10": 18.9,
+      "pred_p90": 21.1,
+      "divergence_score": -20.9,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.1062,
+      "moran_cluster": "Low-Low (Coldspot)",
+      "moran_pvalue": 0.001,
+      "moran_pvalue_fdr": 0.005,
+      "indice_levier_investissement": 74.3,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "14050715",
+      "nom": "Commune de Sidi Redouane",
+      "province": "Ouezzane",
+      "strate": "rural",
+      "indice_attractivite_hcp": 41.4,
+      "indice_activite_temps_reel": 21.1,
+      "pred_p10": 20.1,
+      "pred_p90": 21.1,
+      "divergence_score": -20.3,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.1007,
+      "moran_cluster": "Low-Low (Coldspot)",
+      "moran_pvalue": 0.001,
+      "moran_pvalue_fdr": 0.005,
+      "indice_levier_investissement": 72.6,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "10511115",
+      "nom": "Commune d'Izemmouren",
+      "province": "Al Hoceima",
+      "strate": "rural",
+      "indice_attractivite_hcp": 57.9,
+      "indice_activite_temps_reel": 37.4,
+      "pred_p10": 29.63,
+      "pred_p90": 37.47,
+      "divergence_score": -20.5,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.1543,
+      "moran_cluster": "Non significatif",
+      "moran_pvalue": 0.079,
+      "moran_pvalue_fdr": 0.1308,
+      "indice_levier_investissement": 71.1,
+      "is_structural_outlier": false
+    },
+    {
+      "code_geo": "15730103",
+      "nom": "Commune de Martil",
+      "province": "M'diq-Fnideq",
+      "strate": "urbain",
+      "indice_attractivite_hcp": 84.4,
+      "indice_activite_temps_reel": 69.1,
+      "pred_p10": 60.61,
+      "pred_p90": 77.8,
+      "divergence_score": -15.3,
+      "statut_divergence": "Signal de divergence négative à vérifier",
+      "shannon_entropy": 1.1746,
+      "moran_cluster": "High-High (Hotspot)",
+      "moran_pvalue": 0.006,
+      "moran_pvalue_fdr": 0.0203,
+      "indice_levier_investissement": 70.1,
+      "is_structural_outlier": true
     }
   ],
   "divergence_vs_hcp": {
-    "top_boom": [
+    "top_positive": [
       {
         "code_geo": "15710519",
         "nom": "Commune de Oulad Ali Mansour",
         "province": "Tétouan",
         "strate": "rural",
-        "score_hcp_reference": 18.6,
+        "indice_attractivite_hcp": 18.6,
         "indice_activite_temps_reel": 40.5,
+        "pred_p10": 39.34,
+        "pred_p90": 43.3,
         "divergence_score": 21.9,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 1.0527,
-        "moran_cluster": "High-High (Hotspot)"
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 1.0528,
+        "moran_cluster": "Non significatif",
+        "moran_pvalue": 0.125,
+        "moran_pvalue_fdr": 0.1808,
+        "indice_levier_investissement": 26.8,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "15710111",
         "nom": "Commune de Tétouan",
         "province": "Tétouan",
         "strate": "urbain",
-        "score_hcp_reference": 56.9,
+        "indice_attractivite_hcp": 56.9,
         "indice_activite_temps_reel": 75.4,
+        "pred_p10": 70.67,
+        "pred_p90": 79.98,
         "divergence_score": 18.5,
-        "statut_divergence": "Boom non détecté",
+        "statut_divergence": "Signal de divergence positive à vérifier",
         "shannon_entropy": 1.2081,
-        "moran_cluster": "High-High (Hotspot)"
+        "moran_cluster": "High-High (Hotspot)",
+        "moran_pvalue": 0.01,
+        "moran_pvalue_fdr": 0.031,
+        "indice_levier_investissement": 20.4,
+        "is_structural_outlier": true
       },
       {
         "code_geo": "15710305",
         "nom": "Commune de Bghaghza",
         "province": "Tétouan",
         "strate": "rural",
-        "score_hcp_reference": 25.7,
+        "indice_attractivite_hcp": 25.7,
         "indice_activite_temps_reel": 43.5,
+        "pred_p10": 41.62,
+        "pred_p90": 44.39,
         "divergence_score": 17.8,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 1.0855,
-        "moran_cluster": "High-High (Hotspot)"
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 1.0857,
+        "moran_cluster": "High-High (Hotspot)",
+        "moran_pvalue": 0.036,
+        "moran_pvalue_fdr": 0.0788,
+        "indice_levier_investissement": 25.4,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "10510727",
         "nom": "Commune de Zarkt",
         "province": "Al Hoceima",
         "strate": "rural",
-        "score_hcp_reference": 20.0,
+        "indice_attractivite_hcp": 20.0,
         "indice_activite_temps_reel": 37.5,
+        "pred_p10": 36.2,
+        "pred_p90": 43.25,
         "divergence_score": 17.5,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 1.1331,
-        "moran_cluster": "Low-High (Commune Pont)"
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 1.1359,
+        "moran_cluster": "Non significatif",
+        "moran_pvalue": 0.301,
+        "moran_pvalue_fdr": 0.3274,
+        "indice_levier_investissement": 34.7,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "10510305",
         "nom": "Commune de Bni Gmil Maksouline",
         "province": "Al Hoceima",
         "strate": "rural",
-        "score_hcp_reference": 15.8,
+        "indice_attractivite_hcp": 15.8,
         "indice_activite_temps_reel": 33.1,
+        "pred_p10": 30.63,
+        "pred_p90": 36.43,
         "divergence_score": 17.3,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 1.1423,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 1.1406,
+        "moran_cluster": "Non significatif",
+        "moran_pvalue": 0.391,
+        "moran_pvalue_fdr": 0.4113,
+        "indice_levier_investissement": 6.9,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "13310905",
         "nom": "Commune de Bni Garfett",
         "province": "Larache",
         "strate": "rural",
-        "score_hcp_reference": 26.0,
+        "indice_attractivite_hcp": 26.0,
         "indice_activite_temps_reel": 42.9,
+        "pred_p10": 41.95,
+        "pred_p90": 44.65,
         "divergence_score": 16.9,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 0.9172,
-        "moran_cluster": "High-High (Hotspot)"
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 0.9176,
+        "moran_cluster": "Non significatif",
+        "moran_pvalue": 0.098,
+        "moran_pvalue_fdr": 0.1505,
+        "indice_levier_investissement": 32.3,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "15710505",
         "nom": "Commune d'Al Oued",
         "province": "Tétouan",
         "strate": "rural",
-        "score_hcp_reference": 31.6,
+        "indice_attractivite_hcp": 31.6,
         "indice_activite_temps_reel": 48.0,
+        "pred_p10": 42.18,
+        "pred_p90": 48.0,
         "divergence_score": 16.4,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 1.1347,
-        "moran_cluster": "High-High (Hotspot)"
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 1.1344,
+        "moran_cluster": "High-High (Hotspot)",
+        "moran_pvalue": 0.017,
+        "moran_pvalue_fdr": 0.0444,
+        "indice_levier_investissement": 23.4,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "10511313",
         "nom": "Commune d'Imrabten",
         "province": "Al Hoceima",
         "strate": "rural",
-        "score_hcp_reference": 28.2,
+        "indice_attractivite_hcp": 28.2,
         "indice_activite_temps_reel": 44.1,
+        "pred_p10": 37.57,
+        "pred_p90": 47.49,
         "divergence_score": 15.9,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 1.1427,
-        "moran_cluster": "High-High (Hotspot)"
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 1.1423,
+        "moran_cluster": "Non significatif",
+        "moran_pvalue": 0.192,
+        "moran_pvalue_fdr": 0.2253,
+        "indice_levier_investissement": 23.1,
+        "is_structural_outlier": true
       },
       {
         "code_geo": "15730101",
         "nom": "Commune de Fnideq",
         "province": "M'diq-Fnideq",
         "strate": "urbain",
-        "score_hcp_reference": 44.0,
+        "indice_attractivite_hcp": 44.0,
         "indice_activite_temps_reel": 59.3,
+        "pred_p10": 56.16,
+        "pred_p90": 63.71,
         "divergence_score": 15.3,
-        "statut_divergence": "Boom non détecté",
+        "statut_divergence": "Signal de divergence positive à vérifier",
         "shannon_entropy": 1.1682,
-        "moran_cluster": "High-High (Hotspot)"
+        "moran_cluster": "High-High (Hotspot)",
+        "moran_pvalue": 0.009,
+        "moran_pvalue_fdr": 0.0285,
+        "indice_levier_investissement": 22.0,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "10511323",
         "nom": "Commune de Tifarouine",
         "province": "Al Hoceima",
         "strate": "rural",
-        "score_hcp_reference": 20.2,
-        "indice_activite_temps_reel": 35.1,
-        "divergence_score": 14.9,
-        "statut_divergence": "Boom non détecté",
-        "shannon_entropy": 1.1012,
-        "moran_cluster": "Low-High (Commune Pont)"
+        "indice_attractivite_hcp": 20.2,
+        "indice_activite_temps_reel": 35.2,
+        "pred_p10": 34.68,
+        "pred_p90": 40.46,
+        "divergence_score": 15.0,
+        "statut_divergence": "Signal de divergence positive à vérifier",
+        "shannon_entropy": 1.1017,
+        "moran_cluster": "Non significatif",
+        "moran_pvalue": 0.208,
+        "moran_pvalue_fdr": 0.2384,
+        "indice_levier_investissement": 8.5,
+        "is_structural_outlier": false
       }
     ],
-    "top_decrochage": [
+    "top_negative": [
       {
         "code_geo": "14051317",
         "nom": "Commune de Teroual",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 43.3,
-        "indice_activite_temps_reel": 20.0,
-        "divergence_score": -23.3,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.092,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "indice_attractivite_hcp": 43.3,
+        "indice_activite_temps_reel": 20.1,
+        "pred_p10": 19.74,
+        "pred_p90": 20.85,
+        "divergence_score": -23.2,
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.0967,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.001,
+        "moran_pvalue_fdr": 0.005,
+        "indice_levier_investissement": 82.0,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "14051309",
         "nom": "Commune d'Ounnana",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 41.9,
+        "indice_attractivite_hcp": 41.9,
         "indice_activite_temps_reel": 19.1,
+        "pred_p10": 18.7,
+        "pred_p90": 19.28,
         "divergence_score": -22.8,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.0941,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.0976,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.003,
+        "moran_pvalue_fdr": 0.0118,
+        "indice_levier_investissement": 80.7,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "10511303",
         "nom": "Commune d'Ait Youssef Ou Ali",
         "province": "Al Hoceima",
         "strate": "rural",
-        "score_hcp_reference": 51.0,
+        "indice_attractivite_hcp": 51.0,
         "indice_activite_temps_reel": 28.7,
+        "pred_p10": 26.17,
+        "pred_p90": 31.64,
         "divergence_score": -22.3,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.1744,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.1748,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.025,
+        "moran_pvalue_fdr": 0.0631,
+        "indice_levier_investissement": 75.9,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "14051313",
         "nom": "Commune de Sidi Bousber",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 40.1,
-        "indice_activite_temps_reel": 19.0,
-        "divergence_score": -21.1,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.0838,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "indice_attractivite_hcp": 40.1,
+        "indice_activite_temps_reel": 19.1,
+        "pred_p10": 18.37,
+        "pred_p90": 19.28,
+        "divergence_score": -21.0,
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.0869,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.001,
+        "moran_pvalue_fdr": 0.005,
+        "indice_levier_investissement": 75.4,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "14051303",
         "nom": "Commune de Lamjaara",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 40.0,
+        "indice_attractivite_hcp": 40.0,
         "indice_activite_temps_reel": 19.1,
+        "pred_p10": 18.9,
+        "pred_p90": 21.1,
         "divergence_score": -20.9,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.1047,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.1062,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.001,
+        "moran_pvalue_fdr": 0.005,
+        "indice_levier_investissement": 74.3,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "14050707",
         "nom": "Commune de Mzefroune",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 38.9,
-        "indice_activite_temps_reel": 18.2,
-        "divergence_score": -20.7,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.0615,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "indice_attractivite_hcp": 38.9,
+        "indice_activite_temps_reel": 18.3,
+        "pred_p10": 17.5,
+        "pred_p90": 18.4,
+        "divergence_score": -20.6,
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.0657,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.001,
+        "moran_pvalue_fdr": 0.005,
+        "indice_levier_investissement": 75.0,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "10511115",
         "nom": "Commune d'Izemmouren",
         "province": "Al Hoceima",
         "strate": "rural",
-        "score_hcp_reference": 57.9,
+        "indice_attractivite_hcp": 57.9,
         "indice_activite_temps_reel": 37.4,
+        "pred_p10": 29.63,
+        "pred_p90": 37.47,
         "divergence_score": -20.5,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.1557,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.1543,
+        "moran_cluster": "Non significatif",
+        "moran_pvalue": 0.079,
+        "moran_pvalue_fdr": 0.1308,
+        "indice_levier_investissement": 71.1,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "14050715",
         "nom": "Commune de Sidi Redouane",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 41.4,
+        "indice_attractivite_hcp": 41.4,
         "indice_activite_temps_reel": 21.1,
+        "pred_p10": 20.1,
+        "pred_p90": 21.1,
         "divergence_score": -20.3,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.1009,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.1007,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.001,
+        "moran_pvalue_fdr": 0.005,
+        "indice_levier_investissement": 72.6,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "14051319",
         "nom": "Commune de Zghira",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 37.8,
+        "indice_attractivite_hcp": 37.8,
         "indice_activite_temps_reel": 19.0,
+        "pred_p10": 18.7,
+        "pred_p90": 19.25,
         "divergence_score": -18.8,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.0947,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.0956,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.001,
+        "moran_pvalue_fdr": 0.005,
+        "indice_levier_investissement": 68.1,
+        "is_structural_outlier": false
       },
       {
         "code_geo": "14050909",
         "nom": "Commune de Moqrisset",
         "province": "Ouezzane",
         "strate": "rural",
-        "score_hcp_reference": 36.9,
-        "indice_activite_temps_reel": 18.3,
-        "divergence_score": -18.6,
-        "statut_divergence": "Alerte décrochage",
-        "shannon_entropy": 1.0822,
-        "moran_cluster": "Low-Low (Coldspot)"
+        "indice_attractivite_hcp": 36.9,
+        "indice_activite_temps_reel": 18.4,
+        "pred_p10": 18.12,
+        "pred_p90": 19.0,
+        "divergence_score": -18.5,
+        "statut_divergence": "Signal de divergence négative à vérifier",
+        "shannon_entropy": 1.0866,
+        "moran_cluster": "Low-Low (Coldspot)",
+        "moran_pvalue": 0.007,
+        "moran_pvalue_fdr": 0.0227,
+        "indice_levier_investissement": 67.5,
+        "is_structural_outlier": false
       }
     ]
   },
   "moran_clusters_tta": {
     "counts": {
-      "Low-Low (Coldspot)": 75,
-      "High-High (Hotspot)": 65,
-      "Low-High (Commune Pont)": 7,
-      "High-Low": 2
+      "Non significatif": 72,
+      "Low-Low (Coldspot)": 48,
+      "High-High (Hotspot)": 28,
+      "High-Low (Pôle Isolé)": 1
     },
+    "fdr_significant_count": 57,
     "means_by_cluster": {
       "High-High (Hotspot)": {
-        "indice_activite_temps_reel": 52.594,
-        "score_hcp_reference": 48.698,
-        "moran_local_i": 1.14
+        "indice_activite_temps_reel": 61.7036,
+        "indice_attractivite_hcp": 58.5,
+        "moran_local_i": 2.3926,
+        "moran_pvalue": 0.0066
       },
-      "High-Low": {
-        "indice_activite_temps_reel": 46.4,
-        "score_hcp_reference": 54.15,
-        "moran_local_i": -0.311
-      },
-      "Low-High (Commune Pont)": {
-        "indice_activite_temps_reel": 36.157,
-        "score_hcp_reference": 28.829,
-        "moran_local_i": -0.037
+      "High-Low (Pôle Isolé)": {
+        "indice_activite_temps_reel": 40.5,
+        "indice_attractivite_hcp": 55.0,
+        "moran_local_i": -0.1059,
+        "moran_pvalue": 0.007
       },
       "Low-Low (Coldspot)": {
-        "indice_activite_temps_reel": 26.471,
-        "score_hcp_reference": 30.328,
-        "moran_local_i": 0.669
+        "indice_activite_temps_reel": 24.3458,
+        "indice_attractivite_hcp": 32.4854,
+        "moran_local_i": 0.8954,
+        "moran_pvalue": 0.0159
+      },
+      "Non significatif": {
+        "indice_activite_temps_reel": 39.0792,
+        "indice_attractivite_hcp": 34.6944,
+        "moran_local_i": 0.1867,
+        "moran_pvalue": 0.1865
       }
     }
   }

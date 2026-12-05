@@ -1,0 +1,381 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Rapport TerritoryPulse TTA</title>
+    <style>body{font-family:Segoe UI,Arial,sans-serif;color:#1e293b;max-width:850px;margin:24px auto;line-height:1.55}
+    h1{color:#0f294a;margin-bottom:4px} h2{color:#0f294a;border-bottom:2px solid #2563eb;padding-bottom:4px;margin-top:24px;page-break-after:avoid}
+    .sub{color:#2563eb;font-weight:600;margin-bottom:16px} .fig{margin:16px 0;page-break-inside:avoid} svg{max-width:100%;height:auto}
+    table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px;page-break-inside:avoid}
+    th{background:#0f294a;color:#fff;padding:6px;text-align:left} td{border-bottom:1px solid #cbd5e1;padding:5px}</style></head>
+    <body><h1>TerritoryPulse TTA</h1><div class="sub">Observatoire Intercensitaire d'Économie Territoriale — Datathon Data-Territoires 2026</div>
+    <p><strong>Auteur :</strong> Soufiane Yassine (FST Tanger — Licence IDAI) | <strong>Date :</strong> 4 décembre 2026</p>
+    <h2>1. Problématique et Valeur Ajoutée pour le HCP</h2><p>La région Tanger-Tétouan-Al Hoceima (TTA) présente l'un des contrastes territoriaux les plus marqués du Royaume. Portée par l'écosystème industrialo-portuaire de Tanger-Med et la métropole tangéroise, la moyenne macroéconomique régionale affiche une croissance soutenue qui masque structurellement l'essoufflement de l'arrière-pays rural (Chefchaouen, Ouezzane, Al Hoceima).</p><p>TerritoryPulse TTA ne prétend ni corriger ni remplacer le recensement officiel du Haut-Commissariat au Plan (HCP). Il s'inscrit comme un outil d'aide à la décision intercensitaire aligné sur la nomenclature officielle (149 communes officielles, code géographique à 8 chiffres, stratification urbain/rural), conçu pour croiser les fondations démographiques du RGPH 2014–2024 avec des capteurs alternatifs à haute fréquence.</p><h2>2. Données, Sources Non Conventionnelles et Protocole de Rafraîchissement</h2><p>Le référentiel fusionne exactement 149 communes officielles (20 urbaines où code_geo[4:6] == '01' et 129 rurales) issues du RGPH 2014–2024 (Open Data HCP), les extractions géospatiales OpenStreetMap (licence ODbL 1.0, export novembre 2026 sur les 8 provinces), les indicateurs calibrés de radiance nocturne NASA VIIRS, la tension du marché de l'emploi et l'accessibilité routière (temps d'accès en minutes vers les pôles urbains).</p><p>Protocole de rafraîchissement quasi temps réel : actualisation hebdomadaire des offres d'emploi (Anapec/portails), mensuelle des composites NASA VIIRS Black Marble (VNP46A3), trimestrielle des extractions OpenStreetMap Overpass et décennale lors des recensements du HCP.</p><h2>3. Méthodologie : Indicateurs, Modélisation Stratifiée et Divergence</h2><p>Cible officielle (indice_attractivite_hcp) : Indice Composite d'Attractivité Démographique et Résidentielle normalisé sur [0, 100] combinant l'accroissement démographique 2014–2024, l'accroissement des ménages, l'inverse de la taille moyenne des ménages et la part des résidents étrangers.</p><p>Entropie de Shannon sectorielle : H' = −∑ pₖ · ln(pₖ) calculée sur les 4 secteurs OpenStreetMap (commerce, finance/services, santé/éducation, industrie/artisanat) afin de pénaliser la mono-activité et mesurer la résilience du tissu économique.</p><p>Indice de Moran Local (LISA) avec correction FDR : calculé sur une matrice de voisinage spatial k = 6 plus proches voisins normalisée par ligne, testé par 999 permutations Monte-Carlo (seed = 42) avec correction de Benjamini-Hochberg (FDR). Seules les communes avec p &lt; 0,05 sont classées en High-High, Low-Low, Low-High ou High-Low ; les autres sont classées Non significatif.</p><p>Score de Divergence et Incertitude : Δᵢ = ŷᵢ − y_HCP,ᵢ. Chaque prédiction est encadrée par les percentiles [P10, P90] des 200 arbres du RandomForestRegressor. Un signal de divergence à vérifier n'est déclenché que si |Δᵢ| &gt; 1,5 × RMSE_strate. Une Isolation Forest (contamination = 10 %) confirme les anomalies structurelles multivariées.</p><h2>4. Résultats Empiriques et Analyse Spatiale</h2><p>Double validation croisée (KFold vs GroupKFold spatial par province, seed = 42) : le modèle global atteint R² = 0,9599 (RMSE = 3,070) en KFold et R²_spatial = 0,8583 (RMSE = 5,772) en validation spatiale par blocs provinciaux (R²_spatial = 0,8170 en rural et 0,7086 en urbain).</p><p>Importance par permutation (ΔR²) : l'activité urbaine est gouvernée par la luminosité nocturne (0,7573 ± 0,1622) et les offres d'emploi (0,1153 ± 0,0356), tandis que l'attractivité rurale dépend à 0,8645 ± 0,1050 du temps d'accès routier vers la ville principale.</p><p>Étude d'ablation : le retrait de la luminosité nocturne fait chuter le R²_spatial à 0,8457 (RMSE = 6,021), confirmant l'apport du signal satellitaire. Le retrait d'OSM porte le R²_spatial à 0,8707, révélant le léger bruit spatial lié à la désagrégation provinciale des comptages collaboratifs.</p><p>Clusters LISA significatifs (p &lt; 0,05) : 28 Hotspots (High-High, activité moy. 61,70), 48 Coldspots (Low-Low, activité moy. 24,35), 1 Pôle Isolé (High-Low) et 72 communes Non significatives (dont 57 communes significatives après correction stricte FDR q &lt; 0,05).</p><div class="fig"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" width="1120" height="520" font-family="Segoe UI, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#0f172a"/>
+<text x="32" y="38" fill="#f8fafc" font-size="20" font-weight="700">TerritoryPulse TTA — Permutation Importance &amp; Étude d'Ablation (seed=42)</text>
+<text x="32" y="60" fill="#94a3b8" font-size="13">Double modèle RandomForestRegressor (200 arbres) | Validation KFold (5 plis) vs GroupKFold Spatial (code_prov)</text>
+<rect x="32" y="80" width="540" height="408" rx="10" fill="#1e293b" stroke="#334155"/>
+<text x="52" y="108" fill="#e2e8f0" font-size="15" font-weight="600">1. Permutation Feature Importance (ΔR² moyen ± σ)</text>
+<rect x="360" y="95" width="12" height="12" rx="2" fill="#10b981"/>
+<text x="378" y="106" fill="#cbd5e1" font-size="12">Urbain (n=20)</text>
+<rect x="470" y="95" width="12" height="12" rx="2" fill="#f59e0b"/>
+<text x="488" y="106" fill="#cbd5e1" font-size="12">Rural (n=129)</text>
+<text x="52" y="160" fill="#cbd5e1" font-size="12">Luminosité nocturne (VIIRS)</text>
+<text x="52" y="176" fill="#64748b" font-size="10">luminosite_nocturne</text>
+<rect x="220" y="142" width="242.1" height="16" rx="3" fill="#10b981"/>
+<line x1="410.3" y1="150" x2="514.0" y2="150" stroke="#ecfdf5" stroke-width="1.5"/>
+<text x="468.1" y="154" fill="#6ee7b7" font-size="11">0.757</text>
+<rect x="220" y="164" width="55.8" height="16" rx="3" fill="#f59e0b"/>
+<line x1="267.4" y1="172" x2="284.1" y2="172" stroke="#fffbeb" stroke-width="1.5"/>
+<text x="281.8" y="176" fill="#fcd34d" font-size="11">0.174</text>
+<text x="52" y="226" fill="#cbd5e1" font-size="12">Densité POI (OSM)</text>
+<text x="52" y="242" fill="#64748b" font-size="10">densite_poi</text>
+<rect x="220" y="208" width="0.8" height="16" rx="3" fill="#10b981"/>
+<line x1="220.5" y1="216" x2="221.1" y2="216" stroke="#ecfdf5" stroke-width="1.5"/>
+<text x="226.8" y="220" fill="#6ee7b7" font-size="11">0.002</text>
+<rect x="220" y="230" width="27.2" height="16" rx="3" fill="#f59e0b"/>
+<line x1="244.9" y1="238" x2="249.5" y2="238" stroke="#fffbeb" stroke-width="1.5"/>
+<text x="253.2" y="242" fill="#fcd34d" font-size="11">0.085</text>
+<text x="52" y="292" fill="#cbd5e1" font-size="12">Offres d&#x27;emploi (Proxy)</text>
+<text x="52" y="308" fill="#64748b" font-size="10">offres_emploi_freq</text>
+<rect x="220" y="274" width="36.9" height="16" rx="3" fill="#10b981"/>
+<line x1="245.5" y1="282" x2="268.3" y2="282" stroke="#ecfdf5" stroke-width="1.5"/>
+<text x="262.9" y="286" fill="#6ee7b7" font-size="11">0.115</text>
+<rect x="220" y="296" width="5.0" height="16" rx="3" fill="#f59e0b"/>
+<line x1="224.6" y1="304" x2="225.5" y2="304" stroke="#fffbeb" stroke-width="1.5"/>
+<text x="231.0" y="308" fill="#fcd34d" font-size="11">0.016</text>
+<text x="52" y="358" fill="#cbd5e1" font-size="12">Indice de mobilité</text>
+<text x="52" y="374" fill="#64748b" font-size="10">indice_mobilite</text>
+<rect x="220" y="340" width="23.5" height="16" rx="3" fill="#10b981"/>
+<line x1="237.4" y1="348" x2="249.6" y2="348" stroke="#ecfdf5" stroke-width="1.5"/>
+<text x="249.5" y="352" fill="#6ee7b7" font-size="11">0.073</text>
+<rect x="220" y="362" width="7.0" height="16" rx="3" fill="#f59e0b"/>
+<line x1="226.2" y1="370" x2="227.8" y2="370" stroke="#fffbeb" stroke-width="1.5"/>
+<text x="233.0" y="374" fill="#fcd34d" font-size="11">0.022</text>
+<text x="52" y="424" fill="#cbd5e1" font-size="12">Temps d&#x27;accès pôle (min)</text>
+<text x="52" y="440" fill="#64748b" font-size="10">temps_acces_ville_min</text>
+<rect x="220" y="406" width="8.2" height="16" rx="3" fill="#10b981"/>
+<line x1="226.1" y1="414" x2="230.3" y2="414" stroke="#ecfdf5" stroke-width="1.5"/>
+<text x="234.2" y="418" fill="#6ee7b7" font-size="11">0.026</text>
+<rect x="220" y="428" width="276.4" height="16" rx="3" fill="#f59e0b"/>
+<line x1="462.9" y1="436" x2="530.0" y2="436" stroke="#fffbeb" stroke-width="1.5"/>
+<text x="502.4" y="440" fill="#fcd34d" font-size="11">0.865</text>
+<rect x="592" y="80" width="496" height="408" rx="10" fill="#1e293b" stroke="#334155"/>
+<text x="612" y="108" fill="#e2e8f0" font-size="15" font-weight="600">2. Étude d'Ablation — Apport Marginal des Sources</text>
+<rect x="612" y="122" width="12" height="12" rx="2" fill="#38bdf8"/>
+<text x="630" y="133" fill="#cbd5e1" font-size="12">R² KFold (5 plis)</text>
+<rect x="760" y="122" width="12" height="12" rx="2" fill="#a855f7"/>
+<text x="778" y="133" fill="#cbd5e1" font-size="12">R² Spatial GroupKFold (provinces)</text>
+<line x1="640" y1="370.0" x2="1060" y2="370.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="632" y="374.0" fill="#94a3b8" font-size="11" text-anchor="end">0.00</text>
+<line x1="640" y1="317.5" x2="1060" y2="317.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="632" y="321.5" fill="#94a3b8" font-size="11" text-anchor="end">0.25</text>
+<line x1="640" y1="265.0" x2="1060" y2="265.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="632" y="269.0" fill="#94a3b8" font-size="11" text-anchor="end">0.50</text>
+<line x1="640" y1="212.5" x2="1060" y2="212.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="632" y="216.5" fill="#94a3b8" font-size="11" text-anchor="end">0.75</text>
+<line x1="640" y1="160.0" x2="1060" y2="160.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="632" y="164.0" fill="#94a3b8" font-size="11" text-anchor="end">1.00</text>
+<rect x="667" y="168.4" width="26" height="201.6" rx="3" fill="#38bdf8"/>
+<text x="680" y="162.4" fill="#bae6fd" font-size="11" text-anchor="middle">0.960</text>
+<rect x="699" y="189.8" width="26" height="180.2" rx="3" fill="#a855f7"/>
+<text x="712" y="183.8" fill="#e9d5ff" font-size="11" text-anchor="middle">0.858</text>
+<text x="695" y="392" fill="#e2e8f0" font-size="12" font-weight="600" text-anchor="middle">Complet (5)</text>
+<text x="695" y="408" fill="#94a3b8" font-size="10" text-anchor="middle">RMSE: 3.07 / 5.77</text>
+<rect x="802" y="170.3" width="26" height="199.7" rx="3" fill="#38bdf8"/>
+<text x="815" y="164.3" fill="#bae6fd" font-size="11" text-anchor="middle">0.951</text>
+<rect x="834" y="187.2" width="26" height="182.8" rx="3" fill="#a855f7"/>
+<text x="847" y="181.2" fill="#e9d5ff" font-size="11" text-anchor="middle">0.871</text>
+<text x="830" y="392" fill="#e2e8f0" font-size="12" font-weight="600" text-anchor="middle">Sans OSM</text>
+<text x="830" y="408" fill="#94a3b8" font-size="10" text-anchor="middle">RMSE: 3.39 / 5.51</text>
+<rect x="937" y="172.2" width="26" height="197.8" rx="3" fill="#38bdf8"/>
+<text x="950" y="166.2" fill="#bae6fd" font-size="11" text-anchor="middle">0.942</text>
+<rect x="969" y="192.4" width="26" height="177.6" rx="3" fill="#a855f7"/>
+<text x="982" y="186.4" fill="#e9d5ff" font-size="11" text-anchor="middle">0.846</text>
+<text x="965" y="392" fill="#e2e8f0" font-size="12" font-weight="600" text-anchor="middle">Sans VIIRS</text>
+<text x="965" y="408" fill="#94a3b8" font-size="10" text-anchor="middle">RMSE: 3.69 / 6.02</text>
+<text x="612" y="468" fill="#94a3b8" font-size="11">Note : La validation spatiale GroupKFold neutralise la fuite d'autocorrélation inter-communale.</text>
+</svg></div><div class="fig"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="Segoe UI, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#0f172a"/>
+<text x="32" y="38" fill="#f8fafc" font-size="20" font-weight="700">Divergence Activité Temps Réel vs Indice d'Attractivité HCP (avec incertitude [p10, p90])</text>
+<text x="32" y="60" fill="#94a3b8" font-size="13">Seuil strict : |Δ| &gt; 1.5 × RMSE_strate (Spatial GroupKFold) ET cible HCP hors intervalle [pred_p10, pred_p90] (200 arbres)</text>
+<rect x="612.2" y="88" width="195.7" height="422" fill="#334155" opacity="0.35"/>
+<line x1="710.0" y1="85" x2="710.0" y2="514" stroke="#64748b" stroke-width="1.5"/>
+<line x1="612.2" y1="85" x2="612.2" y2="514" stroke="#f43f5e" stroke-dasharray="4,3" stroke-width="1"/>
+<line x1="807.8" y1="85" x2="807.8" y2="514" stroke="#10b981" stroke-dasharray="4,3" stroke-width="1"/>
+<text x="32" y="116" fill="#e2e8f0" font-size="11.5">Commune de Teroual (Ouezzane, rural)</text>
+<rect x="431.9" y="106" width="278.1" height="12" rx="3" fill="#f43f5e" opacity="0.8"/>
+<line x1="427.6" y1="112" x2="440.9" y2="112" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="427.6" y1="108" x2="427.6" y2="116" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="440.9" y1="108" x2="440.9" y2="116" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="431.9" cy="112" r="3.5" fill="#f8fafc"/>
+<text x="423.9" y="116" fill="#f43f5e" font-size="11" font-weight="600" text-anchor="end">-23.2</text>
+<text x="32" y="145" fill="#e2e8f0" font-size="11.5">Commune d&#x27;Ounnana (Ouezzane, rural)</text>
+<rect x="436.7" y="135" width="273.3" height="12" rx="3" fill="#f43f5e" opacity="0.8"/>
+<line x1="431.9" y1="141" x2="438.9" y2="141" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="431.9" y1="137" x2="431.9" y2="145" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="438.9" y1="137" x2="438.9" y2="145" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="436.7" cy="141" r="3.5" fill="#f8fafc"/>
+<text x="428.7" y="145" fill="#f43f5e" font-size="11" font-weight="600" text-anchor="end">-22.8</text>
+<text x="32" y="174" fill="#e2e8f0" font-size="11.5">Commune d&#x27;Ait Youssef Ou Ali (Al Hoceima, rural)</text>
+<rect x="442.7" y="164" width="267.3" height="12" rx="3" fill="#f43f5e" opacity="0.8"/>
+<line x1="412.4" y1="170" x2="477.9" y2="170" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="412.4" y1="166" x2="412.4" y2="174" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="477.9" y1="166" x2="477.9" y2="174" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="442.7" cy="170" r="3.5" fill="#f8fafc"/>
+<text x="434.7" y="174" fill="#f43f5e" font-size="11" font-weight="600" text-anchor="end">-22.3</text>
+<text x="32" y="203" fill="#e2e8f0" font-size="11.5">Commune de Sidi Bousber (Ouezzane, rural)</text>
+<rect x="458.3" y="193" width="251.7" height="12" rx="3" fill="#f43f5e" opacity="0.8"/>
+<line x1="449.5" y1="199" x2="460.4" y2="199" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="449.5" y1="195" x2="449.5" y2="203" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="460.4" y1="195" x2="460.4" y2="203" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="458.3" cy="199" r="3.5" fill="#f8fafc"/>
+<text x="450.3" y="203" fill="#f43f5e" font-size="11" font-weight="600" text-anchor="end">-21.0</text>
+<text x="32" y="232" fill="#e2e8f0" font-size="11.5">Commune de Lamjaara (Ouezzane, rural)</text>
+<rect x="459.5" y="222" width="250.5" height="12" rx="3" fill="#f43f5e" opacity="0.8"/>
+<line x1="457.1" y1="228" x2="483.5" y2="228" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="457.1" y1="224" x2="457.1" y2="232" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="483.5" y1="224" x2="483.5" y2="232" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="459.5" cy="228" r="3.5" fill="#f8fafc"/>
+<text x="451.5" y="232" fill="#f43f5e" font-size="11" font-weight="600" text-anchor="end">-20.9</text>
+<text x="32" y="261" fill="#e2e8f0" font-size="11.5">Commune de Mzefroune (Ouezzane, rural)</text>
+<rect x="463.1" y="251" width="246.9" height="12" rx="3" fill="#f43f5e" opacity="0.8"/>
+<line x1="453.5" y1="257" x2="464.3" y2="257" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="453.5" y1="253" x2="453.5" y2="261" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="464.3" y1="253" x2="464.3" y2="261" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="463.1" cy="257" r="3.5" fill="#f8fafc"/>
+<text x="455.1" y="261" fill="#f43f5e" font-size="11" font-weight="600" text-anchor="end">-20.6</text>
+<text x="32" y="290" fill="#e2e8f0" font-size="11.5">Commune d&#x27;Izemmouren (Al Hoceima, rural)</text>
+<rect x="464.3" y="280" width="245.7" height="12" rx="3" fill="#f43f5e" opacity="0.8"/>
+<line x1="371.1" y1="286" x2="465.1" y2="286" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="371.1" y1="282" x2="371.1" y2="290" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="465.1" y1="282" x2="465.1" y2="290" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="464.3" cy="286" r="3.5" fill="#f8fafc"/>
+<text x="456.3" y="290" fill="#f43f5e" font-size="11" font-weight="600" text-anchor="end">-20.5</text>
+<text x="32" y="319" fill="#e2e8f0" font-size="11.5">Commune d&#x27;Al Oued (Tétouan, rural)</text>
+<rect x="710.0" y="309" width="196.6" height="12" rx="3" fill="#10b981" opacity="0.8"/>
+<line x1="836.8" y1="315" x2="906.6" y2="315" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="836.8" y1="311" x2="836.8" y2="319" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="906.6" y1="311" x2="906.6" y2="319" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="906.6" cy="315" r="3.5" fill="#f8fafc"/>
+<text x="914.6" y="319" fill="#10b981" font-size="11" font-weight="600" text-anchor="start">+16.4</text>
+<text x="32" y="348" fill="#e2e8f0" font-size="11.5">Commune de Bni Garfett (Larache, rural)</text>
+<rect x="710.0" y="338" width="202.6" height="12" rx="3" fill="#10b981" opacity="0.8"/>
+<line x1="901.2" y1="344" x2="933.5" y2="344" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="901.2" y1="340" x2="901.2" y2="348" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="933.5" y1="340" x2="933.5" y2="348" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="912.6" cy="344" r="3.5" fill="#f8fafc"/>
+<text x="920.6" y="348" fill="#10b981" font-size="11" font-weight="600" text-anchor="start">+16.9</text>
+<text x="32" y="377" fill="#e2e8f0" font-size="11.5">Commune de Bni Gmil Maksouline (Al Hoceima, rural)</text>
+<rect x="710.0" y="367" width="207.4" height="12" rx="3" fill="#10b981" opacity="0.8"/>
+<line x1="887.8" y1="373" x2="957.3" y2="373" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="887.8" y1="369" x2="887.8" y2="377" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="957.3" y1="369" x2="957.3" y2="377" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="917.4" cy="373" r="3.5" fill="#f8fafc"/>
+<text x="925.4" y="377" fill="#10b981" font-size="11" font-weight="600" text-anchor="start">+17.3</text>
+<text x="32" y="406" fill="#e2e8f0" font-size="11.5">Commune de Zarkt (Al Hoceima, rural)</text>
+<rect x="710.0" y="396" width="209.8" height="12" rx="3" fill="#10b981" opacity="0.8"/>
+<line x1="904.2" y1="402" x2="988.7" y2="402" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="904.2" y1="398" x2="904.2" y2="406" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="988.7" y1="398" x2="988.7" y2="406" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="919.8" cy="402" r="3.5" fill="#f8fafc"/>
+<text x="927.8" y="406" fill="#10b981" font-size="11" font-weight="600" text-anchor="start">+17.5</text>
+<text x="32" y="435" fill="#e2e8f0" font-size="11.5">Commune de Bghaghza (Tétouan, rural)</text>
+<rect x="710.0" y="425" width="213.4" height="12" rx="3" fill="#10b981" opacity="0.8"/>
+<line x1="900.8" y1="431" x2="934.0" y2="431" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="900.8" y1="427" x2="900.8" y2="435" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="934.0" y1="427" x2="934.0" y2="435" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="923.4" cy="431" r="3.5" fill="#f8fafc"/>
+<text x="931.4" y="435" fill="#10b981" font-size="11" font-weight="600" text-anchor="start">+17.8</text>
+<text x="32" y="464" fill="#e2e8f0" font-size="11.5">Commune de Tétouan (Tétouan, urbain)</text>
+<rect x="710.0" y="454" width="221.7" height="12" rx="3" fill="#10b981" opacity="0.8"/>
+<line x1="875.1" y1="460" x2="986.6" y2="460" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="875.1" y1="456" x2="875.1" y2="464" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="986.6" y1="456" x2="986.6" y2="464" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="931.7" cy="460" r="3.5" fill="#f8fafc"/>
+<text x="939.7" y="464" fill="#10b981" font-size="11" font-weight="600" text-anchor="start">+18.5</text>
+<text x="32" y="493" fill="#e2e8f0" font-size="11.5">Commune de Oulad Ali Mansour (Tétouan, rural)</text>
+<rect x="710.0" y="483" width="262.5" height="12" rx="3" fill="#10b981" opacity="0.8"/>
+<line x1="958.6" y1="489" x2="1006.1" y2="489" stroke="#f8fafc" stroke-width="1.8"/>
+<line x1="958.6" y1="485" x2="958.6" y2="493" stroke="#f8fafc" stroke-width="1.5"/>
+<line x1="1006.1" y1="485" x2="1006.1" y2="493" stroke="#f8fafc" stroke-width="1.5"/>
+<circle cx="972.5" cy="489" r="3.5" fill="#f8fafc"/>
+<text x="980.5" y="493" fill="#10b981" font-size="11" font-weight="600" text-anchor="start">+21.9</text>
+<text x="710.0" y="536" fill="#cbd5e1" font-size="12" text-anchor="middle">Score de Divergence Δ = Activité Temps Réel − Indice Attractivité HCP (pts)</text>
+<rect x="32" y="520" width="12" height="12" rx="2" fill="#10b981"/><text x="50" y="530" fill="#cbd5e1" font-size="11">Signal de divergence positive à vérifier</text>
+<rect x="300" y="520" width="12" height="12" rx="2" fill="#f43f5e"/><text x="318" y="530" fill="#cbd5e1" font-size="11">Signal de divergence négative à vérifier</text>
+<line x1="585" y1="526" x2="610" y2="526" stroke="#f8fafc" stroke-width="2"/><text x="618" y="530" fill="#cbd5e1" font-size="11">Intervalle [pred_p10, pred_p90] − HCP</text>
+</svg></div><div class="fig"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" font-family="Segoe UI, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#0f172a"/>
+<text x="32" y="38" fill="#f8fafc" font-size="20" font-weight="700">Carte Économétrique LISA (Moran Local, k=6) — 149 Communes TTA</text>
+<text x="32" y="60" fill="#94a3b8" font-size="13">Permutation Monte-Carlo vectorisée (n=999, seed=42) | Seuil p &lt; 0.05 et contour blanc pour significativité FDR (Benjamini-Hochberg)</text>
+<polygon points="796.4,319.4 796.4,320.9 795.2,322.0 749.7,343.9 728.5,324.5 726.7,319.4 796.4,319.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="779.3,410.1 800.0,420.8 800.0,369.5 771.3,378.2 779.3,410.1" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="771.3,378.2 800.0,369.5 800.0,323.9 793.9,323.9 761.1,369.8 771.3,378.2" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="618.1,444.6 644.4,459.5 654.0,446.7 640.3,417.2 627.3,419.0 618.1,444.6" fill="#38bdf8" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="761.1,369.8 795.2,322.0 749.7,343.9 752.2,372.0 761.1,369.8" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="751.1,446.0 725.2,447.5 726.1,498.0 752.8,498.0 752.5,447.7 751.1,446.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="672.1,370.6 670.1,319.4 647.7,319.4 644.7,372.2 645.2,372.8 670.9,372.1 672.1,370.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="699.6,406.6 725.5,408.0 727.3,370.7 700.8,370.1 699.6,406.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="545.2,410.2 545.3,410.5 591.0,410.5 593.6,407.7 591.0,371.7 551.9,373.6 545.2,384.5 545.2,410.2" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="593.1,369.3 591.0,371.7 593.6,407.7 617.9,407.7 620.3,371.5 593.1,369.3" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="545.2,411.4 545.3,410.5 591.0,410.5 593.5,444.2 590.1,447.9 575.3,447.1 545.2,412.7 545.2,411.4" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="701.3,444.7 723.3,445.5 725.2,447.5 726.1,498.0 699.5,498.0 697.5,448.6 701.3,444.7" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="698.7,407.7 701.3,444.7 723.3,445.5 727.2,410.0 725.5,408.0 699.6,406.6 698.7,407.7" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="673.6,408.4 645.9,410.8 640.3,417.2 654.0,446.7 671.0,448.6 673.8,446.0 673.8,408.5 673.6,408.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="753.4,408.3 751.1,410.7 727.2,410.0 725.5,408.0 727.3,370.7 727.4,370.7 751.4,372.9 753.4,408.3" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="641.6,498.0 671.0,498.0 671.0,448.6 654.0,446.7 644.4,459.5 641.6,498.0" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="647.7,319.4 644.7,372.2 620.6,371.2 620.6,319.4 647.7,319.4" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="727.2,410.0 751.1,410.7 751.1,446.0 725.2,447.5 723.3,445.5 727.2,410.0" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="752.2,372.0 749.7,343.9 728.5,324.5 727.4,370.7 751.4,372.9 752.2,372.0" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="551.5,498.0 592.7,498.0 590.1,447.9 575.3,447.1 551.5,498.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="617.1,445.6 617.1,498.0 641.6,498.0 644.4,459.5 618.1,444.6 617.1,445.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="753.4,408.3 751.4,372.9 752.2,372.0 761.1,369.8 771.3,378.2 779.3,410.1 753.4,408.3" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="673.8,446.0 671.0,448.6 671.0,498.0 699.5,498.0 697.5,448.6 673.8,446.0" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="620.6,319.4 620.6,371.2 620.3,371.5 593.1,369.3 591.9,319.4 620.6,319.4" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="645.2,372.8 645.9,410.8 640.3,417.2 627.3,419.0 617.9,407.7 620.3,371.5 620.6,371.2 644.7,372.2 645.2,372.8" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="753.4,408.3 751.1,410.7 751.1,446.0 752.5,447.7 800.0,443.8 800.0,420.8 779.3,410.1 753.4,408.3" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="593.5,444.2 590.1,447.9 592.7,498.0 617.1,498.0 617.1,445.6 593.5,444.2" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="673.8,408.5 673.8,446.0 697.5,448.6 701.3,444.7 698.7,407.7 673.8,408.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="700.3,369.5 699.6,319.4 726.7,319.4 728.5,324.5 727.4,370.7 727.3,370.7 700.8,370.1 700.3,369.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="593.6,407.7 617.9,407.7 627.3,419.0 618.1,444.6 617.1,445.6 593.5,444.2 591.0,410.5 593.6,407.7" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="672.1,370.6 670.1,319.4 699.6,319.4 700.3,369.5 672.1,370.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="545.2,498.0 545.2,412.7 575.3,447.1 551.5,498.0 545.2,498.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="673.6,408.4 670.9,372.1 672.1,370.6 700.3,369.5 700.8,370.1 699.6,406.6 698.7,407.7 673.8,408.5 673.6,408.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="591.9,319.4 556.9,319.4 551.9,373.6 591.0,371.7 593.1,369.3 591.9,319.4" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="752.8,498.0 752.5,447.7 800.0,443.8 800.0,498.0 752.8,498.0" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="673.6,408.4 645.9,410.8 645.2,372.8 670.9,372.1 673.6,408.4" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="347.5,381.1 331.1,354.6 348.6,337.3 366.9,356.9 347.5,381.1" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="473.1,399.9 455.1,389.5 444.6,398.7 451.5,442.6 453.9,444.1 473.1,399.9" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="422.5,293.4 419.1,298.1 420.8,353.6 454.7,356.0 456.8,293.4 422.5,293.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="382.6,443.2 381.9,444.1 385.6,505.5 419.1,505.5 420.6,444.5 418.8,442.5 382.6,443.2" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="382.9,421.7 351.3,399.6 383.8,383.8 392.5,397.7 382.9,421.7" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="490.5,442.6 531.1,446.7 541.1,505.5 489.1,505.5 489.9,443.3 490.5,442.6" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="489.0,401.5 491.3,398.8 541.5,396.7 545.2,410.2 545.2,411.4 545.2,412.6 531.1,446.7 490.5,442.6 489.0,401.5" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="419.1,298.1 420.8,353.6 419.8,354.8 384.5,354.6 384.5,310.6 419.1,298.1" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="418.4,398.3 419.8,354.8 420.8,353.6 454.7,356.0 454.9,356.1 455.1,389.5 444.6,398.7 418.8,398.9 418.4,398.3" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="381.9,444.1 385.6,505.5 362.4,505.5 347.8,482.1 350.1,444.3 381.9,444.1" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="453.9,444.1 451.5,442.6 420.6,444.5 419.1,505.5 455.3,505.5 456.1,446.6 453.9,444.1" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="418.4,398.3 419.8,354.8 384.5,354.6 381.9,358.0 383.8,383.8 392.5,397.7 418.4,398.3" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="489.0,401.5 491.3,398.8 490.2,354.7 454.9,356.1 455.1,389.5 473.1,399.9 489.0,401.5" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="456.8,293.4 454.7,356.0 454.9,356.1 490.2,354.7 491.3,353.2 489.5,293.4 456.8,293.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="541.5,396.7 542.8,388.5 513.2,354.1 491.3,353.2 490.2,354.7 491.3,398.8 541.5,396.7" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="456.1,446.6 455.3,505.5 489.1,505.5 489.9,443.3 456.1,446.6" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="382.9,421.7 392.5,397.7 418.4,398.3 418.8,398.9 418.8,442.5 382.6,443.2 382.9,421.7" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="355.9,306.7 376.7,305.9 384.5,310.6 384.5,354.6 381.9,358.0 366.9,356.9 348.6,337.3 349.6,310.5 355.9,306.7" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="293.5,326.2 313.3,309.7 336.9,305.2 349.6,310.5 348.6,337.3 331.1,354.6 293.5,354.6 293.5,326.2" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="345.2,443.0 348.5,442.6 345.5,400.9 293.5,399.0 293.5,416.9 310.7,436.2 345.2,443.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="489.5,293.4 491.3,353.2 513.2,354.1 538.9,293.4 489.5,293.4" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="418.8,398.9 444.6,398.7 451.5,442.6 420.6,444.5 418.8,442.5 418.8,398.9" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="346.6,399.5 345.5,400.9 293.5,399.0 293.5,354.6 331.1,354.6 347.5,381.1 346.6,399.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="351.3,399.6 383.8,383.8 381.9,358.0 366.9,356.9 347.5,381.1 346.6,399.5 351.3,399.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="545.2,301.6 545.2,384.5 542.8,388.5 513.2,354.1 535.4,301.6 545.2,301.6" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="382.9,421.7 351.3,399.6 346.6,399.5 345.5,400.9 348.5,442.6 350.1,444.3 381.9,444.1 382.6,443.2 382.9,421.7" fill="#f43f5e" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="489.0,401.5 490.5,442.6 489.9,443.3 456.1,446.6 453.9,444.1 473.1,399.9 489.0,401.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="345.2,443.0 348.5,442.6 350.1,444.3 347.8,482.1 328.7,481.9 316.1,474.6 316.1,474.4 345.2,443.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="295.2,189.2 302.2,181.9 263.0,159.0 253.6,188.9 254.1,189.2 295.2,189.2" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="223.8,173.1 230.4,189.2 253.0,189.2 253.6,188.9 263.0,159.0 262.4,148.3 225.3,132.5 223.8,137.9 223.8,173.1" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="265.7,112.1 243.5,88.7 291.2,88.7 293.1,100.8 292.5,101.3 265.7,112.1" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="276.2,138.8 292.5,101.3 293.1,100.8 302.6,109.6 302.6,127.8 299.3,146.4 276.2,138.8" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="270.7,139.2 265.7,112.1 243.5,88.7 223.8,88.7 223.8,123.4 225.3,132.5 262.4,148.3 270.7,139.2" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="302.6,181.7 302.2,181.9 263.0,159.0 262.4,148.3 270.7,139.2 276.2,138.8 299.3,146.4 302.6,152.8 302.6,181.7" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="270.7,139.2 265.7,112.1 292.5,101.3 276.2,138.8 270.7,139.2" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="125.8,438.5 139.1,411.9 172.8,411.5 185.1,436.6 184.3,438.5 125.8,438.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="91.3,374.5 60.0,386.6 60.0,322.7 79.9,325.3 91.3,374.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="254.1,371.9 254.1,326.5 250.4,323.5 205.4,324.0 203.8,325.8 206.0,373.0 254.1,371.9" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="140.4,375.6 171.1,375.6 171.7,374.9 171.7,326.2 141.9,323.6 139.5,374.7 140.4,375.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="108.8,419.6 122.7,373.6 108.6,365.0 92.3,374.5 108.8,419.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="181.3,260.9 203.5,265.7 205.4,324.0 203.8,325.8 171.9,326.0 174.7,264.4 181.3,260.9" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="254.1,419.7 253.5,420.4 226.9,431.3 206.3,425.4 205.3,373.8 206.0,373.0 254.1,371.9 254.1,419.7" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="205.4,324.0 250.4,323.5 230.0,264.2 226.0,259.9 215.9,259.9 203.5,265.7 205.4,324.0" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="205.3,373.8 171.7,374.9 171.1,375.6 172.8,411.5 185.1,436.6 206.3,425.4 205.3,373.8" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="205.3,373.8 171.7,374.9 171.7,326.2 171.9,326.0 203.8,325.8 206.0,373.0 205.3,373.8" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="122.7,373.6 139.5,374.7 141.9,323.6 140.5,322.3 110.0,323.4 109.0,324.4 108.6,365.0 122.7,373.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="174.7,264.4 171.9,326.0 171.7,326.2 141.9,323.6 140.5,322.3 142.1,282.9 157.5,263.3 174.7,264.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="110.0,323.4 108.0,277.4 142.1,282.9 140.5,322.3 110.0,323.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="139.1,411.9 172.8,411.5 171.1,375.6 140.4,375.6 139.1,411.9" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="108.8,419.6 109.6,438.5 60.0,438.5 60.0,386.6 91.3,374.5 92.3,374.5 108.8,419.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="108.8,419.6 109.6,438.5 125.8,438.5 139.1,411.9 140.4,375.6 139.5,374.7 122.7,373.6 108.8,419.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="88.2,323.4 89.4,263.8 85.4,259.9 60.0,259.9 60.0,322.7 79.9,325.3 88.2,323.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="92.3,374.5 91.3,374.5 79.9,325.3 88.2,323.4 109.0,324.4 108.6,365.0 92.3,374.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="88.2,323.4 89.4,263.8 107.7,277.0 108.0,277.4 110.0,323.4 109.0,324.4 88.2,323.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="263.1,478.7 257.3,474.6 248.7,479.3 244.4,516.6 255.2,522.3 261.0,517.9 263.1,478.7" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="226.0,431.0 195.6,431.0 185.1,436.6 181.3,445.1 181.3,480.7 224.1,479.2 224.3,478.9 226.9,431.3 226.0,431.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="181.3,518.7 181.3,565.0 224.9,565.0 227.3,516.8 227.1,516.6 181.3,518.7" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="314.1,518.0 288.6,517.1 285.8,565.0 320.5,565.0 318.3,520.8 314.1,518.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="288.4,431.0 286.5,480.4 263.1,478.7 257.3,474.6 254.2,431.0 288.4,431.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="244.4,516.6 227.3,516.8 224.9,565.0 257.4,565.0 255.2,522.3 244.4,516.6" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="316.1,474.4 316.1,474.6 311.1,478.5 286.6,480.5 286.5,480.4 288.4,431.0 306.1,431.0 310.7,436.2 316.1,474.4" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="286.5,480.4 263.1,478.7 261.0,517.9 288.0,516.4 286.6,480.5 286.5,480.4" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="286.6,480.5 311.1,478.5 314.1,518.0 288.6,517.1 288.0,516.4 286.6,480.5" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="328.7,481.9 324.1,517.6 363.3,513.8 363.3,506.9 347.8,482.1 328.7,481.9" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="248.7,479.3 244.4,516.6 227.3,516.8 227.1,516.6 224.1,479.2 224.3,478.9 248.7,479.3" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="261.0,517.9 255.2,522.3 257.4,565.0 285.8,565.0 288.6,517.1 288.0,516.4 261.0,517.9" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="227.6,431.0 254.2,431.0 257.3,474.6 248.7,479.3 224.3,478.9 226.9,431.3 227.6,431.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="318.3,520.8 320.5,565.0 363.3,565.0 363.3,513.8 324.1,517.6 318.3,520.8" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="345.2,443.0 310.7,436.2 316.1,474.4 345.2,443.0" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="181.3,480.7 224.1,479.2 227.1,516.6 181.3,518.7 181.3,480.7" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="328.7,481.9 324.1,517.6 318.3,520.8 314.1,518.0 311.1,478.5 316.1,474.6 328.7,481.9" fill="#f43f5e" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="102.5,267.3 102.5,222.3 131.8,244.1 114.8,267.3 102.5,267.3" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="196.5,152.9 188.7,137.1 188.2,137.3 175.4,156.9 182.4,161.8 196.5,152.9" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="196.5,152.9 188.7,137.1 194.4,125.9 223.8,125.9 223.8,137.9 220.0,150.7 196.5,152.9" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="170.9,155.4 175.4,156.9 188.2,137.3 157.7,126.6 170.9,155.4" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="157.2,125.9 157.7,126.6 188.2,137.3 188.7,137.1 194.4,125.9 157.2,125.9" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="170.9,155.4 157.7,126.6 157.2,125.9 130.9,125.9 148.4,193.7 170.9,155.4" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="147.5,195.6 144.1,244.6 157.5,263.3 174.7,264.4 181.3,260.9 179.2,206.1 148.2,195.0 147.5,195.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="147.5,195.6 102.5,198.1 102.5,125.9 130.9,125.9 148.4,193.7 148.2,195.0 147.5,195.6" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="144.1,244.6 131.8,244.1 114.8,267.3 154.3,267.3 157.5,263.3 144.1,244.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="147.5,195.6 102.5,198.1 102.5,222.3 131.8,244.1 144.1,244.6 147.5,195.6" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="188.7,182.7 182.4,161.8 196.5,152.9 220.0,150.7 220.8,165.8 188.7,182.7" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="194.3,205.0 223.1,255.9 222.9,256.6 203.5,265.7 181.3,260.9 179.2,206.1 183.8,202.7 194.3,205.0" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="223.8,198.2 194.3,205.0 223.1,255.9 223.8,254.4 223.8,198.2" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="194.3,205.0 223.8,198.2 223.8,173.1 220.8,165.8 188.7,182.7 183.8,202.7 194.3,205.0" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="183.8,202.7 179.2,206.1 148.2,195.0 148.4,193.7 170.9,155.4 175.4,156.9 182.4,161.8 188.7,182.7 183.8,202.7" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="414.8,284.7 389.5,263.3 410.4,229.6 414.8,227.5 414.8,284.7" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="305.7,192.9 326.8,192.9 333.8,206.4 331.0,226.4 313.9,230.5 305.7,192.9" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="353.2,262.4 355.1,264.5 355.8,304.5 336.8,304.5 333.3,264.2 333.7,263.8 353.2,262.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="268.7,266.5 269.4,304.5 243.8,304.5 232.9,272.5 232.9,264.3 267.9,265.7 268.7,266.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="260.8,192.9 269.3,197.6 270.8,232.2 268.6,234.1 234.3,230.3 234.1,197.0 244.0,192.9 260.8,192.9" fill="#10b981" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="305.8,257.3 295.7,260.3 292.4,264.0 291.1,304.5 313.3,304.5 313.3,264.3 305.8,257.3" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="378.4,192.9 378.9,234.0 410.4,229.6 414.8,227.5 414.8,192.9 378.4,192.9" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="353.2,262.4 355.1,264.5 377.4,264.7 379.6,262.0 377.5,235.6 357.7,232.8 356.4,233.8 353.2,262.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="305.8,257.3 310.3,234.4 313.9,230.5 331.0,226.4 334.1,230.0 333.7,263.8 333.3,264.2 313.3,264.3 305.8,257.3" fill="#10b981" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="232.9,233.5 234.3,230.3 268.6,234.1 267.9,265.7 232.9,264.3 232.9,233.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="355.8,304.5 376.7,304.5 377.4,264.7 355.1,264.5 355.8,304.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="291.1,304.5 269.4,304.5 268.7,266.5 292.4,264.0 291.1,304.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="377.4,264.7 376.7,304.5 401.3,304.5 414.8,299.6 414.8,284.7 389.5,263.3 379.6,262.0 377.4,264.7" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="356.4,233.8 357.7,232.8 358.3,201.2 333.8,206.4 331.0,226.4 334.1,230.0 356.4,233.8" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="313.3,304.5 313.3,264.3 333.3,264.2 336.8,304.5 313.3,304.5" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="357.7,232.8 377.5,235.6 378.9,234.0 378.4,192.9 364.1,192.9 358.3,201.2 357.7,232.8" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="291.7,192.9 290.9,192.9 269.3,197.6 270.8,232.2 280.1,232.6 291.1,222.8 291.7,192.9" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="305.8,257.3 310.3,234.4 291.1,222.8 280.1,232.6 295.7,260.3 305.8,257.3" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="353.2,262.4 356.4,233.8 334.1,230.0 333.7,263.8 353.2,262.4" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="291.7,192.9 291.1,222.8 310.3,234.4 313.9,230.5 305.7,192.9 291.7,192.9" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="295.7,260.3 280.1,232.6 270.8,232.2 268.6,234.1 267.9,265.7 268.7,266.5 292.4,264.0 295.7,260.3" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="379.6,262.0 377.5,235.6 378.9,234.0 410.4,229.6 389.5,263.3 379.6,262.0" fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="0.7"/>
+<polygon points="348.1,85.0 329.8,85.0 304.0,110.9 305.1,114.2 348.1,130.7 348.1,85.0" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="348.1,171.2 348.1,192.9 326.8,192.9 325.2,189.9 348.1,171.2" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="348.1,171.2 325.2,189.9 304.4,180.1 306.8,160.6 348.1,135.2 348.1,171.2" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="348.1,135.2 348.1,130.7 305.1,114.2 302.6,127.8 302.6,152.8 306.8,160.6 348.1,135.2" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<polygon points="302.6,109.6 302.6,85.0 329.8,85.0 304.0,110.9 302.6,109.6" fill="#10b981" fill-opacity="0.88" stroke="#f8fafc" stroke-width="1.4"/>
+<rect x="830" y="85" width="258" height="460" rx="10" fill="#1e293b" stroke="#334155"/>
+<text x="848" y="116" fill="#f8fafc" font-size="15" font-weight="700">Clusters LISA (p &lt; 0.05)</text>
+<rect x="848" y="150" width="18" height="18" rx="4" fill="#10b981"/>
+<text x="876" y="163" fill="#e2e8f0" font-size="12.5" font-weight="600">High-High (Hotspot)</text>
+<text x="876" y="180" fill="#94a3b8" font-size="11.5">28 communes (18.8%)</text>
+<rect x="848" y="202" width="18" height="18" rx="4" fill="#f43f5e"/>
+<text x="876" y="215" fill="#e2e8f0" font-size="12.5" font-weight="600">Low-Low (Coldspot)</text>
+<text x="876" y="232" fill="#94a3b8" font-size="11.5">48 communes (32.2%)</text>
+<rect x="848" y="254" width="18" height="18" rx="4" fill="#f59e0b"/>
+<text x="876" y="267" fill="#e2e8f0" font-size="12.5" font-weight="600">Low-High (Commune Pont)</text>
+<text x="876" y="284" fill="#94a3b8" font-size="11.5">0 communes (0.0%)</text>
+<rect x="848" y="306" width="18" height="18" rx="4" fill="#38bdf8"/>
+<text x="876" y="319" fill="#e2e8f0" font-size="12.5" font-weight="600">High-Low (Pôle Isolé)</text>
+<text x="876" y="336" fill="#94a3b8" font-size="11.5">1 communes (0.7%)</text>
+<rect x="848" y="358" width="18" height="18" rx="4" fill="#334155"/>
+<text x="876" y="371" fill="#e2e8f0" font-size="12.5" font-weight="600">Non significatif</text>
+<text x="876" y="388" fill="#94a3b8" font-size="11.5">72 communes (48.3%)</text>
+<line x1="848" y1="418" x2="1070" y2="418" stroke="#334155"/>
+<rect x="848" y="438" width="18" height="18" rx="4" fill="none" stroke="#f8fafc" stroke-width="1.6"/>
+<text x="876" y="451" fill="#f8fafc" font-size="12" font-weight="600">Significatif FDR (q &lt; 0.05)</text>
+<text x="876" y="469" fill="#94a3b8" font-size="11.5">57 / 149 communes confirmées</text>
+<text x="848" y="512" fill="#64748b" font-size="10.5">Projection WGS84 — Tessellation Voronoi</text>
+</svg></div><h2>5. Recommandations Stratégiques pour la Région TTA</h2><p>Priorité 1 — Raccordement de Sebt Azzinate (Tanger-Assilah, code 15110505) : classée 1ère au niveau régional sur l'Indice de Levier d'Investissement Public (96,0/100) avec une faible entropie sectorielle (H' = 0,78) et une divergence de −18,30 malgré sa proximité immédiate avec le pôle tangérois.</p><p>Priorité 2 — Plan d'urgence de désenclavement à Ouezzane : 6 des 10 communes les plus critiques de la région appartiennent à la province d'Ouezzane (Teroual 82,0/100, Ounnana 80,7, Sidi Bousber 75,4, Mzefroune 75,0, Lamjaara 74,3, Sidi Redouane 72,6), formant un bloc Coldspot homogène (Δ &lt; −20).</p><p>Priorité 3 — Veille périurbaine à Martil (15730103, levier 70,1/100) et dans la couronne de Tétouan afin d'anticiper les besoins en équipements publics et diversification économique.</p><h2>6. Limites Méthodologiques et Garde-Fous</h2><p>Nature associative et non causale : l'algorithme Random Forest capture des associations statistiques complexes mais non des relations causales. Le module de simulation (/api/simulate) constitue un outil d'analyse de sensibilité exploratoire (what-if) et non une prévision d'impact causal.</p><p>Complétude d'OpenStreetMap et taille de la strate urbaine : les comptages OSM extraits par enveloppe provinciale introduisent un bruit de désagrégation quantifié par l'étude d'ablation, et la strate urbaine compte exactement n = 20 communes légales dans la région TTA.</p><h2>7. Reproductibilité et Références Bibliographiques</h2><p>Exécution intégrale en 3 commandes (seed = 42) : (1) python backend/build_master_dataset.py, (2) python backend/ml_engine.py, (3) python backend/seed_data.py puis ouverture directe de demo_offline.html.</p><p>Références : Anselin (1995) Geographical Analysis ; Benjamini &amp; Hochberg (1995) JRSS-B ; HCP (2024) RGPH TTA ; Henderson et al. (2012) American Economic Review ; Jean et al. (2016) Science ; Roberts et al. (2017) Ecography ; Steele et al. (2017) Journal of The Royal Society Interface.</p><h2>Top 10 des Communes Prioritaires</h2>
+    <table><thead><tr><th>Rang</th><th>Code</th><th>Commune</th><th>Province</th><th>Strate</th><th>Levier</th><th>Δ</th><th>H'</th><th>Cluster LISA</th></tr></thead>
+    <tbody><tr><td>1</td><td>15110505</td><td>Sebt Azzinate</td><td>Tanger-Assilah</td><td>Rural</td><td>96,0</td><td>-18,30</td><td>0,78</td><td>Non significatif</td></tr><tr><td>2</td><td>14051317</td><td>Teroual</td><td>Ouezzane</td><td>Rural</td><td>82,0</td><td>-23,20</td><td>1,10</td><td>Low-Low (Coldspot)</td></tr><tr><td>3</td><td>14051309</td><td>Ounnana</td><td>Ouezzane</td><td>Rural</td><td>80,7</td><td>-22,80</td><td>1,10</td><td>Low-Low (Coldspot)</td></tr><tr><td>4</td><td>10511303</td><td>Ait Youssef Ou Ali</td><td>Al Hoceima</td><td>Rural</td><td>75,9</td><td>-22,30</td><td>1,17</td><td>Low-Low (Coldspot)</td></tr><tr><td>5</td><td>14051313</td><td>Sidi Bousber</td><td>Ouezzane</td><td>Rural</td><td>75,4</td><td>-21,00</td><td>1,09</td><td>Low-Low (Coldspot)</td></tr><tr><td>6</td><td>14050707</td><td>Mzefroune</td><td>Ouezzane</td><td>Rural</td><td>75,0</td><td>-20,60</td><td>1,07</td><td>Low-Low (Coldspot)</td></tr><tr><td>7</td><td>14051303</td><td>Lamjaara</td><td>Ouezzane</td><td>Rural</td><td>74,3</td><td>-20,90</td><td>1,11</td><td>Low-Low (Coldspot)</td></tr><tr><td>8</td><td>14050715</td><td>Sidi Redouane</td><td>Ouezzane</td><td>Rural</td><td>72,6</td><td>-20,30</td><td>1,10</td><td>Low-Low (Coldspot)</td></tr><tr><td>9</td><td>10511115</td><td>Izemmouren</td><td>Al Hoceima</td><td>Rural</td><td>71,1</td><td>-20,50</td><td>1,15</td><td>Non significatif</td></tr><tr><td>10</td><td>15730103</td><td>Martil</td><td>M'diq-Fnideq</td><td>Urbain</td><td>70,1</td><td>-15,30</td><td>1,17</td><td>High-High (Hotspot)</td></tr></tbody></table></body></html>
