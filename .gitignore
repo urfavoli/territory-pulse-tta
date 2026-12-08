@@ -4,5 +4,5 @@ venv/
 .venv/
 __pycache__/
 *.pyc
-*.db
+!backend/territory_pulse.db
 .env

@@ -53,7 +53,11 @@ export const DecisionPanel: React.FC<DecisionPanelProps> = ({
   const currentDivStatut =
     simulationResult?.simulation.scores.statut_divergence ??
     p.statut_divergence ??
-    (currentDivergence >= 6 ? 'Boom non détecté' : currentDivergence <= -6 ? 'Alerte décrochage' : 'Aligné');
+    (currentDivergence >= 6
+      ? 'Signal de divergence positive à vérifier'
+      : currentDivergence <= -6
+      ? 'Signal de divergence négative à vérifier'
+      : "Aligné (dans l'intervalle d'incertitude ±1,5 RMSE)");
 
   const shannon = p.shannon_entropy ?? 0;
   const shannonPct = Math.min(100, Math.round((shannon / 1.3863) * 100));
@@ -150,11 +154,14 @@ Généré par TerritoryPulse TTA (Datathon Data-Territoires 2026)`;
                 style={{ width: `${currentActivite}%` }}
               ></div>
             </div>
+            <p className="text-[10px] text-slate-400 mt-1.5 leading-snug">
+              <strong>Estimation Temps Réel [P10 – P90] :</strong> Prédiction du Random Forest stratifié (200 arbres) et intervalle de confiance à 80 %. (Réf. HCP : {p.score_hcp_reference}/100)
+            </p>
           </div>
 
           <div className="bg-gray-900/80 border border-gray-800 p-3 rounded-xl">
             <div className="text-[10px] uppercase font-semibold text-slate-400 mb-1 flex items-center justify-between">
-              <span>Risque d'Inégalité</span>
+              <span>Indice Levier d'Investissement</span>
               <span className={`w-1.5 h-1.5 rounded-full ${isSevere ? 'bg-rose-400 animate-ping' : 'bg-amber-400'}`}></span>
             </div>
             <div className="flex items-baseline gap-1.5 mb-2">
@@ -171,6 +178,9 @@ Généré par TerritoryPulse TTA (Datathon Data-Territoires 2026)`;
                 style={{ width: `${currentAlerte}%` }}
               ></div>
             </div>
+            <p className="text-[10px] text-slate-400 mt-1.5 leading-snug">
+              <strong>Indice Levier d'Investissement (/100) :</strong> Score de priorité combinant déficit de divergence, sous-diversification et effet d'entraînement spatial.
+            </p>
           </div>
         </div>
 
@@ -188,30 +198,35 @@ Généré par TerritoryPulse TTA (Datathon Data-Territoires 2026)`;
           </div>
 
           {/* Score de Divergence */}
-          <div className="bg-gray-950/60 p-2.5 rounded-lg border border-gray-800/80 flex items-center justify-between">
-            <div>
-              <div className="text-[10px] text-slate-400 uppercase">Divergence Temps Réel vs HCP</div>
-              <div className="text-sm font-mono font-bold text-white">
-                {currentDivergence > 0 ? `+${currentDivergence}` : currentDivergence} pts
+          <div className="bg-gray-950/60 p-2.5 rounded-lg border border-gray-800/80 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] text-slate-400 uppercase">Divergence (Δᵢ) Temps Réel vs HCP</div>
+                <div className="text-sm font-mono font-bold text-white">
+                  {currentDivergence > 0 ? `+${currentDivergence}` : currentDivergence} pts
+                </div>
               </div>
+              <span
+                className={`text-[10px] font-bold px-2 py-1 rounded-md border ${
+                  currentDivStatut.includes('positive') || currentDivStatut === 'Boom non détecté'
+                    ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                    : currentDivStatut.includes('négative') || currentDivStatut === 'Alerte décrochage'
+                    ? 'bg-rose-950 text-rose-300 border-rose-700'
+                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                }`}
+              >
+                {currentDivStatut}
+              </span>
             </div>
-            <span
-              className={`text-[10px] font-bold px-2 py-1 rounded-md border ${
-                currentDivStatut === 'Boom non détecté'
-                  ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
-                  : currentDivStatut === 'Alerte décrochage'
-                  ? 'bg-rose-950 text-rose-300 border-rose-700'
-                  : 'bg-slate-800 text-slate-300 border-slate-700'
-              }`}
-            >
-              {currentDivStatut}
-            </span>
+            <p className="text-[10px] text-slate-400 leading-snug">
+              <strong>Divergence (Δᵢ) :</strong> Écart entre l'activité captée aujourd'hui et le recensement officiel (<strong>Indice Attractivité HCP (0-100) :</strong> Référence officielle RGPH 2014–2024, démographie &amp; ménages).
+            </p>
           </div>
 
           {/* Entropie de Shannon */}
           <div className="bg-gray-950/60 p-2.5 rounded-lg border border-gray-800/80">
             <div className="flex justify-between items-center text-[11px] mb-1.5">
-              <span className="text-slate-400">Entropie Sectorielle OSM (H')</span>
+              <span className="text-slate-400">Entropie de Shannon (H')</span>
               <span className="font-mono font-bold text-cyan-300">
                 {shannon.toFixed(3)} <span className="text-[10px] text-slate-500 font-normal">/ 1.386</span>
               </span>
@@ -222,27 +237,35 @@ Généré par TerritoryPulse TTA (Datathon Data-Territoires 2026)`;
                 style={{ width: `${shannonPct}%` }}
               ></div>
             </div>
+            <p className="text-[10px] text-slate-400 mt-1.5 leading-snug">
+              <strong>Entropie de Shannon (H') :</strong> Diversité économique sectorielle (plus H' est élevé, plus le tissu local est résilient).
+            </p>
           </div>
 
           {/* Cluster de Moran Local (LISA) */}
-          <div className="bg-gray-950/60 p-2.5 rounded-lg border border-gray-800/80 flex items-center justify-between">
-            <div>
-              <div className="text-[10px] text-slate-400 uppercase">Cluster Moran Local (LISA)</div>
-              <div className="text-xs font-semibold text-slate-200 mt-0.5">{moranCluster}</div>
+          <div className="bg-gray-950/60 p-2.5 rounded-lg border border-gray-800/80 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[10px] text-slate-400 uppercase">Cluster LISA (p-value FDR)</div>
+                <div className="text-xs font-semibold text-slate-200 mt-0.5">{moranCluster}</div>
+              </div>
+              <span
+                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                  moranCluster.includes('High-High')
+                    ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                    : moranCluster.includes('Low-Low')
+                    ? 'bg-rose-950 text-rose-300 border-rose-800'
+                    : moranCluster.includes('Low-High')
+                    ? 'bg-amber-950 text-amber-300 border-amber-800'
+                    : 'bg-cyan-950 text-cyan-300 border-cyan-800'
+                }`}
+              >
+                I = {moranI.toFixed(2)}
+              </span>
             </div>
-            <span
-              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
-                moranCluster.includes('High-High')
-                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
-                  : moranCluster.includes('Low-Low')
-                  ? 'bg-rose-950 text-rose-300 border-rose-800'
-                  : moranCluster.includes('Low-High')
-                  ? 'bg-amber-950 text-amber-300 border-amber-800'
-                  : 'bg-cyan-950 text-cyan-300 border-cyan-800'
-              }`}
-            >
-              I = {moranI.toFixed(2)}
-            </span>
+            <p className="text-[10px] text-slate-400 leading-snug">
+              <strong>Cluster LISA (p-value FDR) :</strong> Autocorrélation spatiale sur k=6 voisins après 999 permutations Monte-Carlo et correction Benjamini-Hochberg.
+            </p>
           </div>
         </div>
 

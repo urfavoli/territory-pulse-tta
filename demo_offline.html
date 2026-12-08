@@ -63,7 +63,7 @@
 <header>
   <div class="brand">
     <h1>TerritoryPulse TTA <span class="badge">100% Hors-Ligne · 149 Communes</span></h1>
-    <div class="subtitle">Datathon Data-Territoires 2026 — Économétrie Spatiale LISA (FDR), Incertitude ML &amp; Priorisation d'Investissement</div>
+    <div class="subtitle">Observatoire Intercensitaire — 149 Communes Officielles (Code HCP 8 chiffres) | Validation Spatiale GroupKFold R² = 0,8583 | LISA 999 permutations + FDR</div>
   </div>
   <div class="controls">
     <select id="filter-province"><option value="ALL">Toutes les provinces (8)</option></select>
@@ -324,11 +324,11 @@
 
     const divClass = (p.statut_divergence || '').includes('positive') ? 'pill-pos' : ((p.statut_divergence || '').includes('négative') ? 'pill-neg' : 'pill-neu');
     document.getElementById('detail-metrics').innerHTML = `
-      <div class="metric-box"><div class="k">Activité Temps Réel (Incertitude)</div><div class="v">${p.indice_activite_temps_reel} / 100</div><div class="k">[p10=${p.pred_p10}, p90=${p.pred_p90}] (σ=${p.pred_std})</div></div>
-      <div class="metric-box"><div class="k">Indice Attractivité HCP</div><div class="v">${p.indice_attractivite_hcp} / 100</div><div class="k">Pop. 2024 : ${Number(p.population).toLocaleString('fr-FR')} hab.</div></div>
-      <div class="metric-box"><div class="k">Divergence (Δ)</div><div class="v">${p.divergence_score > 0 ? '+' : ''}${p.divergence_score} pts</div><span class="pill ${divClass}">${p.statut_divergence}</span></div>
-      <div class="metric-box"><div class="k">Priorité Investissement Public</div><div class="v" style="color:var(--purple)">${p.indice_levier_investissement} / 100</div><div class="k">Entropie H'=${p.shannon_entropy} · Outlier: ${p.is_structural_outlier ? 'Oui' : 'Non'}</div></div>
-      <div class="metric-box" style="grid-column: span 2;"><div class="k">Économétrie Spatiale LISA (k=6, 999 perm.)</div><div class="v">${p.moran_cluster}</div><div class="k">Moran I = ${p.moran_local_i} · p = ${p.moran_pvalue} · FDR q = ${p.moran_pvalue_fdr} (${p.moran_significant_fdr ? 'Confirmé FDR' : 'Non FDR'})</div></div>
+      <div class="metric-box"><div class="k">Estimation Temps Réel [P10 – P90]</div><div class="v">${p.indice_activite_temps_reel} / 100</div><div class="k">[p10=${p.pred_p10}, p90=${p.pred_p90}] (σ=${p.pred_std}) — Prédiction du Random Forest stratifié (200 arbres) et intervalle de confiance à 80 %.</div></div>
+      <div class="metric-box"><div class="k">Indice Attractivité HCP (0-100)</div><div class="v">${p.indice_attractivite_hcp} / 100</div><div class="k">Pop. 2024 : ${Number(p.population).toLocaleString('fr-FR')} hab. — Référence officielle RGPH 2014–2024 (démographie &amp; ménages).</div></div>
+      <div class="metric-box"><div class="k">Divergence (Δᵢ)</div><div class="v">${p.divergence_score > 0 ? '+' : ''}${p.divergence_score} pts</div><span class="pill ${divClass}">${p.statut_divergence}</span><div class="k" style="margin-top:4px;">Écart entre l'activité captée aujourd'hui et le recensement officiel.</div></div>
+      <div class="metric-box"><div class="k">Indice Levier d'Investissement (/100)</div><div class="v" style="color:var(--purple)">${p.indice_levier_investissement} / 100</div><div className="k"><div class="k">Entropie de Shannon (H') = ${p.shannon_entropy} (diversité économique sectorielle, résilience locale) · Score de priorité combinant déficit de divergence, sous-diversification et effet d'entraînement spatial.</div></div></div>
+      <div class="metric-box" style="grid-column: span 2;"><div class="k">Cluster LISA (p-value FDR)</div><div class="v">${p.moran_cluster}</div><div class="k">Moran I = ${p.moran_local_i} · p = ${p.moran_pvalue} · FDR q = ${p.moran_pvalue_fdr} (${p.moran_significant_fdr ? 'Confirmé FDR' : 'Non FDR'}) — Autocorrélation spatiale sur k=6 voisins après 999 permutations Monte-Carlo et correction Benjamini-Hochberg.</div></div>
     `;
   }
 

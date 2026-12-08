@@ -1,6 +1,4 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+﻿@import "tailwindcss";
 
 :root {
   --foreground-rgb: 243, 244, 246;
@@ -56,3 +54,4 @@ body {
 .glow-rose {
   box-shadow: 0 0 15px rgba(244, 63, 94, 0.25);
 }
+

@@ -226,13 +226,16 @@ export const SidebarFilters: React.FC<SidebarFiltersProps> = ({
               <svg className="w-4 h-4 text-cyan-400 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
-              Simulateur de Choc Économique
+              Simulateur de Sensibilité (What-If)
             </h2>
             {hasActiveSimulation && (
               <span className="text-[10px] px-2 py-0.5 rounded bg-rose-900 text-rose-200 font-bold animate-pulse">
                 SIMULATION ACTIVE
               </span>
             )}
+          </div>
+          <div className="mb-3 p-2 rounded-lg bg-amber-950/30 border border-amber-800/50 text-[10px] text-amber-200/90 leading-snug">
+            Simulation associative exploratoire (Random Forest) — mesure la sensibilité statistique, non un impact causal garanti.
           </div>
           <p className="text-[11px] text-slate-400 mb-3">
             Zone ciblée : <span className="text-white font-semibold">{selectedFeature?.properties.nom || 'Sélectionner une zone'}</span>

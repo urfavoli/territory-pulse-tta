@@ -30,7 +30,7 @@ export const Header: React.FC<HeaderProps> = ({ meta, isLiveApi, onRefresh }) =>
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              Observatoire Haute Fréquence & Simulation de Résilience • Région Tanger-Tétouan-Al Hoceima
+              Observatoire Intercensitaire — 149 Communes Officielles (Code HCP 8 chiffres) | Validation Spatiale GroupKFold R² = 0,8583 | LISA 999 permutations + FDR
             </p>
           </div>
         </div>
